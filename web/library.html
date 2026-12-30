@@ -1084,7 +1084,7 @@ function rvAction(s) {
   }
   if (!s.download && !(d && d.state === "done")) {
     const a = rvPageLink(s, "Open");
-    a.title = s.host === "rhythmverse.co" ? "Zipped: download it from its RhythmVerse page"
+    a.title = s.host === "rhythmverse.co" ? "A .rar or .7z: download it from its RhythmVerse page"
       : s.host ? "On " + s.host + ": download it from its RhythmVerse page"
       : "Download it from its RhythmVerse page";
     return a;

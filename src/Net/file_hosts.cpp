@@ -42,11 +42,12 @@ std::optional<Parts> Split(std::string_view url) {
     return parts;
 }
 
+// archives band3 can't open; it unpacks a .zip (song_unpack.h)
 bool IsArchive(std::string_view path) {
     std::string lower = Lower(path);
     // MediaFire's newer links end in the name then /file
     if (lower.ends_with("/file")) lower.resize(lower.size() - 5);
-    for (const std::string_view ext : {".zip", ".rar", ".7z"}) {
+    for (const std::string_view ext : {".rar", ".7z"}) {
         if (lower.ends_with(ext)) return true;
     }
     return false;
@@ -258,8 +259,9 @@ std::optional<std::string> DingoDriveUrl(std::string_view songs_json, std::strin
     return std::nullopt;
 }
 
-bool LooksLikePackage(std::string_view first_bytes) {
-    return first_bytes.starts_with("CON ") || first_bytes.starts_with("LIVE") || first_bytes.starts_with("PIRS");
+bool LooksLikeSongs(std::string_view first_bytes) {
+    return first_bytes.starts_with("CON ") || first_bytes.starts_with("LIVE") || first_bytes.starts_with("PIRS") ||
+           first_bytes.starts_with("PK\x03\x04");
 }
 
 }

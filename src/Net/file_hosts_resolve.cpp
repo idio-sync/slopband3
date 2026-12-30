@@ -24,7 +24,7 @@ std::string Resolve(const std::string& url, std::string& direct, int depth) {
             const std::string link = DropboxDirect(url);
             const web::Reply reply = web::Get(link, kPeekBytes);
             if (!reply.error.empty()) return "couldn't reach Dropbox: " + reply.error;
-            if (reply.status == 200 && LooksLikePackage(reply.body)) {
+            if (reply.status == 200 && LooksLikeSongs(reply.body)) {
                 direct = link;
                 return {};
             }
@@ -43,7 +43,7 @@ std::string Resolve(const std::string& url, std::string& direct, int depth) {
             const web::Reply reply = web::Get(file, kPeekBytes);
             if (!reply.error.empty()) return "couldn't reach Google Drive: " + reply.error;
             if (reply.status != 200) return "Google Drive answered " + std::to_string(reply.status);
-            if (LooksLikePackage(reply.body)) {
+            if (LooksLikeSongs(reply.body)) {
                 direct = file;
                 return {};
             }

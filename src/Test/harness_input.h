@@ -7,7 +7,9 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace band3::test::harness_input {
 
@@ -29,5 +31,9 @@ bool Text(char c);
 bool MouseMove(int32_t x, int32_t y);
 bool MouseClick(int32_t x, int32_t y, bool right);
 bool MouseWheel(int32_t x, int32_t y, int notches);
+
+// Files (UTF-8 paths) dropped on the window in one go, as SDL tells of them.
+// Only the events: nothing of the system's own drag and drop takes part.
+bool DropFiles(const std::vector<std::string>& paths);
 
 }  // namespace band3::test::harness_input

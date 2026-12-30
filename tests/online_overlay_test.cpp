@@ -52,6 +52,15 @@ TEST_CASE("a highlighted banner (an achievement) stays up for about 6 s") {
     CHECK(Lines(q, t0 + 6s).empty());
 }
 
+TEST_CASE("a banner that only ends one takes it down and shows nothing") {
+    BannerQueue q;
+    q.Show({.key = "hover", .title = "Add songs", .line = "Drop to add songs"}, t0);
+    q.Show({.key = "hover", .end = true}, t0 + 1s);
+    CHECK(q.Empty());
+    q.Show({.key = "hover", .end = true}, t0 + 2s);
+    CHECK(Lines(q, t0 + 2s).empty());
+}
+
 TEST_CASE("at most two banners show; a third waits, its time starting when it shows") {
     BannerQueue q;
     q.Show({.key = "a", .title = "T", .line = "one"}, t0);

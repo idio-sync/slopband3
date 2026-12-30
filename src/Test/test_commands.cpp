@@ -862,6 +862,34 @@ std::string AddContentCommand(TestTarget& target, const std::vector<std::string_
     return Ok("\"added\":" + std::to_string(target.AddContent(file)));
 }
 
+// `drop <path>[|<path>]...`: files, folders or zips (their paths may have
+// spaces) dropped on the window in one go
+std::string DropCommand(TestTarget& target, const std::vector<std::string_view>& args) {
+    std::string all;
+    for (size_t i = 1; i < args.size(); i++) all += (i > 1 ? " " : "") + std::string(args[i]);
+    std::vector<std::string> files;
+    for (size_t start = 0; start < all.size();) {
+        const size_t end = std::min(all.find('|', start), all.size());
+        if (end > start) files.push_back(all.substr(start, end - start));
+        start = end + 1;
+    }
+    if (files.empty()) return Error(target, "usage: drop <path>[|<path>]...");
+    if (std::string error = target.DropFiles(files); !error.empty()) return Error(target, error);
+    return Ok("\"dropped\":" + std::to_string(files.size()));
+}
+
+// `drop_answer use|copy|cancel`: the question about a big folder dropped
+std::string DropAnswer(TestTarget& target, const std::vector<std::string_view>& args) {
+    using content::drop::Reply;
+    std::optional<Reply> reply;
+    if (args.size() == 2 && args[1] == "use") reply = Reply::kUse;
+    if (args.size() == 2 && args[1] == "copy") reply = Reply::kCopy;
+    if (args.size() == 2 && args[1] == "cancel") reply = Reply::kCancel;
+    if (!reply) return Error(target, "usage: drop_answer use|copy|cancel");
+    if (std::string error = target.AnswerDrop(*reply); !error.empty()) return Error(target, error);
+    return Ok();
+}
+
 // native_view stats' `capture`: what capture cost the game's thread, per game
 // frame (0 with no frames), and per draw recorded
 std::string CaptureCostJson(const NativeViewStats::Capture& c) {
@@ -1604,6 +1632,38 @@ std::string RoomsStatus(TestTarget& target, const std::vector<std::string_view>&
     return Ok(json);
 }
 
+// drop_status [<field>=<value>|...]: what came of the files dropped on the
+// window, the counts being the last drop's
+std::string DropStatus(TestTarget& target, const std::vector<std::string_view>& args) {
+    const content::drop::Status s = target.DropStatus();
+    const auto text = [](bool on) { return std::string(on ? "true" : "false"); };
+    const StatusFields fields = {
+        {"busy", text(s.busy)},
+        {"asking", text(s.asking)},
+        {"waiting", std::to_string(s.waiting)},
+        {"done", std::to_string(s.done)},
+        {"added", std::to_string(s.added)},
+        {"converting", std::to_string(s.converting)},
+        {"already", std::to_string(s.already)},
+        {"versions", std::to_string(s.versions)},
+        {"failed", std::to_string(s.failed)},
+    };
+    std::string json = "\"drop\":{";
+    for (const auto& [name, value] : fields) {
+        AppendJsonString(json, name);
+        json += ":" + value + ",";
+    }
+    json += "\"line\":";
+    AppendJsonString(json, s.line);
+    json += '}';
+    StatusFields checked = fields;
+    checked.emplace_back("line", s.line);
+    if (std::string error = CheckStatusFields("drop_status", "drop", checked, json, args); !error.empty()) {
+        return Error(target, error);
+    }
+    return Ok(json);
+}
+
 // LAN Play's sessions are 64-bit, too big for a JSON number to hold exactly
 std::string SessionText(uint64_t session) {
     char text[17];
@@ -2339,6 +2399,9 @@ std::string RunCommand(std::string_view line, TestTarget& target) {
     }
     if (verb == "heap_track") return HeapTrackCommand(target, args);
     if (verb == "add_content") return AddContentCommand(target, args);
+    if (verb == "drop") return DropCommand(target, args);
+    if (verb == "drop_answer") return DropAnswer(target, args);
+    if (verb == "drop_status") return DropStatus(target, args);
     if (verb == "vr_frames") return VrFramesCommand(target, args);
     if (verb == "vr_eyes") return VrEyesCommand(target, args);
     if (verb == "redraw") return RedrawCommand(target, args);

@@ -35,6 +35,7 @@
 #include "bug_report.h"
 #include "build_tag.h"
 #include "close_guard.h"
+#include "drop_events.h"
 #include "config.h"
 #include "crash_trace.h"
 #include "game_writes.h"
@@ -58,6 +59,7 @@
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
+#include "Content/drop_runner.h"
 #include "Content/save_import.h"
 #include "Audio/music_readahead.h"
 #include "Hooks/deluxe_settings.h"
@@ -348,6 +350,9 @@ class Band3App : public rex::app::TitleApp {
           });
         },
         [this] { GetUI().PostTask([this] { ToggleFullscreen(); }); });
+    // songs dropped on the window, in the launcher and in the game
+    band3::content::drop::Start(REX_PATHS().config_file.Get());
+    band3::drop_events::Start();
     // content import swaps/removals staged in game, before the launcher reads manifests
     ApplyPendingContentImports(band3::sdk::UserRoot());
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
@@ -449,6 +454,9 @@ class Band3App : public rex::app::TitleApp {
   void OnShutdown() override {
     // no more answers from the launcher, which goes below
     band3::close_guard::Stop();
+    // before the content they're added to goes; a copy under way stops
+    band3::drop_events::Stop();
+    band3::content::drop::Stop();
     StopWindowModeWatch();
     band3::achievements::Attach(nullptr, nullptr);
     band3::pacing::StopFrameCap();

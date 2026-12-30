@@ -2,6 +2,8 @@
 
 #include <atomic>
 #include <cstring>
+#include <deque>
+#include <mutex>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
@@ -123,6 +125,27 @@ bool MouseWheel(int32_t x, int32_t y, int notches) {
   event.wheel.mouse_x = float(x) * scale;
   event.wheel.mouse_y = float(y) * scale;
   return Push(event);
+}
+
+bool DropFiles(const std::vector<std::string>& paths) {
+  SDL_Window* window = GameWindow();
+  if (!window) return false;
+  // as in Text: the paths live until long after the UI thread has read them
+  static std::mutex mutex;
+  static std::deque<std::string> kept;
+  std::lock_guard lock(mutex);
+  while (kept.size() > 1024) kept.pop_front();
+  const auto send = [&](uint32_t type, const char* data) {
+    SDL_Event event{};
+    event.type = type;
+    event.drop.timestamp = SDL_GetTicksNS();
+    event.drop.windowID = SDL_GetWindowID(window);
+    event.drop.data = data;
+    return Push(event);
+  };
+  bool sent = send(SDL_EVENT_DROP_BEGIN, nullptr);
+  for (const std::string& path : paths) sent = send(SDL_EVENT_DROP_FILE, kept.emplace_back(path).c_str()) && sent;
+  return send(SDL_EVENT_DROP_COMPLETE, nullptr) && sent;
 }
 
 }  // namespace band3::test::harness_input

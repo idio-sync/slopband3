@@ -32,6 +32,12 @@ void PrepareAtStartup(const std::filesystem::path& user_data,
 // it, on a thread of its own; once per run.
 void StartAfterScan(const std::filesystem::path& user_data, std::vector<std::filesystem::path> content_folders);
 
+// Looks again for songs, `folder` (one of the content folders, which may not
+// have been there at the first look) with the rest, and converts what's new,
+// once a conversion running is done. Before the first look, that one does it.
+// The caller tells the player when the songs wait for an answer (WhyWaiting).
+void LookAgain(const std::filesystem::path& folder);
+
 // band3 is closing: a conversion running is stopped (its song is left as a
 // .part, which the next start deletes)
 void Stop();
@@ -73,6 +79,10 @@ struct Status {
     std::string runtime_source;
     std::filesystem::path last_log;
 };
+
+// what songs found now would wait for: kPaused, kNeedsAnswer, kDeclined,
+// kUnsupported, or kNone. Reads files.
+Blocker WhyWaiting(const std::filesystem::path& user_data);
 
 // In game, what the conversion is doing; in the launcher, from the files.
 Status CurrentStatus(const std::filesystem::path& user_data);

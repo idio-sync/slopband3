@@ -48,6 +48,7 @@
 #include "paths.h"
 #include "resource_stats.h"
 #include "settings.h"
+#include "Content/drop_runner.h"
 #include "Game/overshell_pc_menu.h"
 #include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
@@ -161,8 +162,8 @@ std::vector<band3::launcher::ui::Banner> TakeNotices() {
   std::vector<band3::launcher::ui::Banner> banners;
   for (band3::notices::Notice& n : band3::notices::Take()) {
     band3::launcher::ui::Banner& b = banners.emplace_back(band3::launcher::ui::Banner{
-        .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line),
-        .highlight = n.highlight, .detail = std::move(n.detail)});
+        .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line), .error = n.error,
+        .highlight = n.highlight, .detail = std::move(n.detail), .end = n.end});
     if (!n.achievement) continue;
     b.icon = std::format("{}{}", kAchievementIcon, *n.achievement);
     if (b.line.empty()) {
@@ -305,6 +306,10 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
           .text_entered = [](const std::optional<std::string>& text) { band3::keyboard_xam::Finish(text); },
           .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
           .notices = [] { return TakeNotices(); },
+          // the launcher shows it itself while it's up
+          .drop_question = [&d] {
+            return d.hidden ? std::optional<band3::content::drop::Question>() : band3::content::drop::Pending();
+          },
           .banner_icon = [&d](std::string_view key) { return d.AchievementIcon(key); },
           .online =
               band3::launcher::OnlineHost{

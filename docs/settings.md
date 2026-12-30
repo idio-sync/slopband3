@@ -476,16 +476,36 @@ PC's.
 
 band3 reads DLC and custom songs (Xbox 360 `CON`, `LIVE` and `PIRS` packages, Rock Band and
 Rock Band 2 DLC included) straight from the folders `content_folders` names (Settings > Game;
-`songs` beside the ini by default). Nothing is installed or unpacked: put the files in and
-start band3 again. **Add DLC and songs** (Settings > Game, in the launcher or the pause menu)
-opens the first of the folders, and makes it if it isn't there.
+`songs` beside the ini by default). Nothing is installed.
+
+To add songs, **drag them onto band3's window**, in the launcher or while the game runs
+([below](#dropping-songs-on-band3)). Or put the files in one of the folders yourself and start
+band3 again: **Add DLC and songs** (Settings > Game, in the launcher or the pause menu) opens the
+first of the folders, and makes it if it isn't there.
 
 - Separate folders with `|`. Subfolders count, and relative folders work as above.
-- Changes apply at the next launch, except songs the web page's
+- Changes apply at the next launch, except songs dropped on band3 and those the web page's
   [RhythmVerse](integrations.md#rhythmverse) tab downloads or finds, which the game takes in as
   it runs. A song taken out stays listed until the next launch.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
+
+### Dropping songs on band3
+
+Drop song files, folders or `.zip` files on band3's window. It finds the songs in them (Xbox 360
+packages, Clone Hero and YARG songs), copies them to `added` in the first of your song folders
+and says what it added. The game takes them in without a restart, and Clone Hero and YARG songs
+once they're converted. Your own files aren't changed or moved.
+
+- During a song you can drop files too: band3 copies them in the background and tells you when the
+  song is over.
+- Songs you already have are left out, and so is another version of a song you have.
+- A folder with more than 50 songs or 5 GB, or a whole drive, is asked about first: band3 can use
+  the folder where it is (from its next start) or copy the songs.
+- Songs dropped from one of your song folders are taken in where they are.
+- Extract `.rar` and `.7z` files first. PS3 and Wii songs don't work.
+- If nothing happens when you drop files on Windows, band3 may be running as administrator:
+  Windows doesn't let you drop files on such a program. Start it normally.
 
 ### Clone Hero and YARG songs
 

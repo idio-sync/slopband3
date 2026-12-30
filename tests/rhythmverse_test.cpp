@@ -102,7 +102,7 @@ TEST_CASE("difficulties become the game's tiers, and parts without one are left 
     CHECK(result->songs[1].tiers == Tiers{{"guitar", 6}});
 }
 
-TEST_CASE("songs RhythmVerse hosts unzipped can be downloaded, and not archives or the store") {
+TEST_CASE("songs RhythmVerse hosts can be downloaded, zipped or not, and not a .rar or the store") {
     const auto result = ParseSearch(kReply);
     REQUIRE(result);
     CHECK(result->songs[1].download_url.empty());  // a .rar, on MediaFire
@@ -111,8 +111,8 @@ TEST_CASE("songs RhythmVerse hosts unzipped can be downloaded, and not archives 
     CHECK(result->songs[1].author_id == "someone");
     CHECK(result->songs[2].download_url.empty());
     CHECK(result->songs[2].host == "marketplace.xbox.com");
-    CHECK(result->songs[3].download_url.empty());
-    CHECK(result->songs[3].host == "rhythmverse.co");
+    CHECK(result->songs[3].download_url == "https://rhythmverse.co/download_file/u/60aa/pack.zip");
+    CHECK(result->songs[3].host.empty());
 }
 
 TEST_CASE("songs on a site band3 downloads from can be downloaded, by that site's link") {
@@ -163,19 +163,7 @@ TEST_CASE("a stored song's links are escaped as they're read, once") {
     CHECK(ParseRecords(FormatRecords(back)).at("c1").latest->download_url == escaped);
 }
 
-TEST_CASE("a zipped upload is one whatever type its flag comes as") {
-    const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
-        {"data":{},"file":{"file_id":"a1","zippata":"1","download_url":"/download_file/u/a1/x"}},
-        {"data":{},"file":{"file_id":"a2","zippata":"0","download_url":"/download_file/u/a2/x"}},
-        {"data":{},"file":{"file_id":"a3","zippata":true,"download_url":"/download_file/u/a3/x"}}]}})json");
-    REQUIRE(result);
-    REQUIRE(result->songs.size() == 3);
-    CHECK(result->songs[0].download_url.empty());
-    CHECK(!result->songs[1].download_url.empty());
-    CHECK(result->songs[2].download_url.empty());
-}
-
-TEST_CASE("a zipped upload RhythmVerse doesn't flag as one is told by its name") {
+TEST_CASE("a zipped upload can be downloaded, flagged as one or not, and a .rar can't") {
     // as RhythmVerse gives them
     const auto result = ParseSearch(R"json({"status":"success","data":{"songs":[
         {"data":{},"file":{"file_id":"5b560d5d191b41.18158835","file_name":"Izanami Toubatsu.zip","zippata":0,
@@ -186,9 +174,10 @@ TEST_CASE("a zipped upload RhythmVerse doesn't flag as one is told by its name")
          "download_url":"/download_file/u/a3/zipper_v1c_rb3con"}}]}})json");
     REQUIRE(result);
     REQUIRE(result->songs.size() == 3);
-    CHECK(result->songs[0].download_url.empty());
-    CHECK(result->songs[0].host == "rhythmverse.co");  // the page says it's zipped
+    CHECK(result->songs[0].download_url ==
+          "https://rhythmverse.co/download_file/ghostbyob/5b560d5d191b41.18158835/Izanami%20Toubatsu.zip");
     CHECK(result->songs[1].download_url.empty());
+    CHECK(result->songs[1].host == "rhythmverse.co");  // the page says why
     CHECK(result->songs[2].download_url == "https://rhythmverse.co/download_file/u/a3/zipper_v1c_rb3con");
 }
 

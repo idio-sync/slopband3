@@ -30,6 +30,7 @@ std::string_view StateWords(rooms::State state) {
 }  // namespace
 
 void BannerQueue::Show(Banner banner, OnlineClock::time_point now) {
+    if (banner.end) return End(banner.key);
     const auto same = std::find_if(entries_.begin(), entries_.end(),
                                    [&](const Entry& e) { return !banner.key.empty() && e.banner.key == banner.key; });
     if (same != entries_.end()) {
