@@ -146,6 +146,7 @@ add_executable(band3_tests
     file_hosts_test.cpp
     song_inventory_test.cpp
     song_id_test.cpp
+    song_id_list_test.cpp
     modifiers_test.cpp
     casual_timing_test.cpp
     open_tap_test.cpp
@@ -310,6 +311,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Game/party_mode.cpp
     ${BAND3_ROOT}/src/Game/song_cache_files.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
+    ${BAND3_ROOT}/src/Game/song_id_list.cpp
     ${BAND3_ROOT}/src/Input/gamepad_guitar.cpp
     ${BAND3_ROOT}/src/Input/gip_instruments.cpp
     ${BAND3_ROOT}/src/Input/hid_capture.cpp

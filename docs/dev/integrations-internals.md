@@ -603,6 +603,12 @@ for 5200 songs), and measured the cache by writing it into memory first, which t
 piece for a cache over 4 MB. The two ran the heap out on 2026-12-23, and the game hung. The
 `Memory (songs refreshed)` log line has the heaps after each refresh.
 
+While logged in to GoCentral, the game also sends the server its song IDs after every refresh
+(`RockCentral::SyncAvailableSongs`: `sids`, and `usids` for the songs with pro upgrades). RB3
+grows those strings one ID at a time, copying the whole string each time, which froze the game
+for 1 to 3 s with 6000 songs. `src/Hooks/song_sync.cpp` makes each string in one go
+(`src/Game/song_id_list.cpp`); what's sent is the same, byte for byte.
+
 With `http_allow_scripts` on, the web server's `/execute` runs them, e.g.
 `{print_debug {rb3e_get_song_name 1009}}`.
 
