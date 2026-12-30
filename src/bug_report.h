@@ -88,9 +88,13 @@ crash_report::Kind KindOf(std::string_view report);
 
 // the same, finer, as a word: "access-violation", "sigsegv", "gpu-hang"
 std::string CrashWord(std::string_view report);
-// what tells a crash from others wherever it happened: its word and the game's
-// first three functions in its last trace, "access-violation:82803F00:825381C0:
-// 82270080". "" with fewer, as band3's own code moves from build to build.
+// What tells a crash from others wherever it happened: its word and the first
+// three functions of the game's, band3's or the SDK's in its last trace,
+// "access-violation:82803F00:F19C2D07:82270080". A function of the game's is
+// its address. Another is F and a hash of its module, where in it the crash was
+// and how long it is, which stay the same in the next build unless its code
+// changes. "" with fewer than two, and for a GPU hang: they all end in the same
+// place, whatever hung.
 std::string Signature(std::string_view report);
 
 // report.json, which band3's server reads (band3-rooms' internal/reports)

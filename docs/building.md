@@ -174,7 +174,11 @@ it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the 
 - On Windows a minidump goes beside it (`crash-<start>-<pid>.dmp`, newest five kept), for
   WinDbg with the build's `band3.pdb`.
 
-Frames are module+offset. `tools/symbolize.py` names band3's (from the matching `band3.map` on
+Frames are module+offset. One in the game's code has its guest address instead, and one in band3 or
+the SDK also says where in its function it is, `(fn+0x53 of 0x1A4)`: builds move functions, but that
+stays the same until the function's own code changes. band3-reports puts crashes whose first three
+such frames match in one issue (`Signature` in `src/bug_report.h`), except GPU hangs, which all end
+in the same place. `tools/symbolize.py` names band3's (from the matching `band3.map` on
 Windows, `addr2line` on Linux) and guest addresses (from `band3_functions.toml`):
 
 ```

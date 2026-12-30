@@ -27,11 +27,12 @@ void SetIndexedDrawNamer(std::string (*namer)(uint32_t before, uint32_t total));
 #endif
 
 // Logs, for a guest access violation the SDK can't handle, the guest
-// functions it happened in (on Windows each frame's guest address, from the
-// recompiled function it's in; elsewhere the host frames), innermost first.
+// functions it happened in (each frame's guest address, from the recompiled
+// function it's in), innermost first.
 // After the runtime's setup, so the SDK's own handlers (MMIO, GPU write
 // watches) come first. On Windows it also puts the crash trace's unhandled
-// exception filter back ahead of any the SDK set up; elsewhere it has the
+// exception filter back ahead of any the SDK set up, and everywhere what
+// abort() and std::terminate run; elsewhere it has the
 // SDK's signal handlers run on the alternate signal stack, for a stack
 // overflow.
 void WatchGuestFaults();

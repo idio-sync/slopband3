@@ -68,12 +68,12 @@ class SymbolizerTest(unittest.TestCase):
             "=== band3 v1.2 | band3.exe 6ac5002d | started 2026-10-06 10:05:33 UTC | pid 1 ===",
             "[crash-trace] abort() on thread 7 at 2026-10-06 10:07:00 UTC",
             "  #00 ucrtbase.dll+0x71881",
-            "  #01 band3.exe+0x1104",
+            "  #01 band3.exe+0x1104 (fn+0x4 of 0x20)",
             "  #02 guest 0x82270020 (band3.exe+0x1404)",
         ]
         out = list(self.sym.run(lines))
         self.assertEqual(out[2], "  #00 ucrtbase.dll+0x71881")
-        self.assertEqual(out[3], "  #01 band3.exe+0x1104 [?OnPostSetup@Band3App@@AEAAXXZ+0x4]")
+        self.assertEqual(out[3], "  #01 band3.exe+0x1104 [?OnPostSetup@Band3App@@AEAAXXZ+0x4] (fn+0x4 of 0x20)")
         # a guest frame is named once, by its guest function
         self.assertEqual(out[4], "  #02 guest 0x82270020 [App__DrawRegular+0x8] (band3.exe+0x1404)")
         self.assertEqual(self.warnings, [])
@@ -133,13 +133,13 @@ class LinuxTest(unittest.TestCase):
         lines = [
             "=== band3 v1.2 | band3 build-id 0a1b2c3d | started 2026-10-06 10:05:33 UTC | pid 1 ===",
             "[crash-trace] segmentation fault (SIGSEGV), nothing mapped at 0x0 on thread 7",
-            "  #00 band3+0x1234",
+            "  #00 band3+0x1234 (fn+0x8)",
             "  #01 libc.so.6+0x42520",
             "  #02 band3+0x5678",
             "  #03 band3+0x9999",
         ]
         out = self.symbolizer().run(lines)
-        self.assertEqual(out[2], "  #00 band3+0x1234 [Band3App::OnPostSetup()]")
+        self.assertEqual(out[2], "  #00 band3+0x1234 [Band3App::OnPostSetup()] (fn+0x8)")
         self.assertEqual(out[3], "  #01 libc.so.6+0x42520")
         self.assertEqual(out[4], "  #02 band3+0x5678 [App_dt]")
         self.assertEqual(out[5], "  #03 band3+0x9999")

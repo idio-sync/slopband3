@@ -3,7 +3,9 @@
 // ends band3 with 0xC0000409 and nothing in the log, and when an exception
 // nothing handles (an access violation outside the guest's memory, a stack
 // overflow) ends it. Frames are module+RVA; tools/symbolize.py resolves
-// band3.exe's against the build's band3.map.
+// band3.exe's against the build's band3.map. The game's functions are given by
+// guest address, and band3's and the SDK's with where in the function it was
+// (crash_report.h's FormatFrame).
 //
 // A crash that ends band3 also leaves a minidump beside its report
 // (crash-<start>-<pid>.dmp, the newest few kept): every thread's stack and
@@ -58,7 +60,9 @@
 #include <exception>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <typeinfo>
 #include <unordered_map>
 #include <vector>
@@ -284,6 +288,9 @@ bool AppendDred(std::string& text) {
     return true;
 }
 
+// a frame as the report has it (below)
+std::string DescribeFrame(DWORD64 pc, bool return_address);
+
 // writes the stack, and the device's DRED, to the log and this run's report;
 // true when the device was removed
 bool DumpStack(const char* why) {
@@ -293,18 +300,9 @@ bool DumpStack(const char* why) {
                        std::to_string(GetCurrentThreadId()) + " at " +
                        band3::crash_report::FormatUtc(UtcNow()) + " UTC\n";
     for (USHORT i = 0; i < n; i++) {
-        HMODULE mod = nullptr;
-        char name[MAX_PATH] = "?";
-        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           static_cast<LPCSTR>(frames[i]), &mod);
-        if (mod) GetModuleFileNameA(mod, name, MAX_PATH);
-        const char* base = std::strrchr(name, '\\');
-        char line[512];
-        std::snprintf(line, sizeof(line), "  #%02u %s+0x%llX\n", i, base ? base + 1 : name,
-                      static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i]) -
-                                                      reinterpret_cast<uintptr_t>(mod)));
-        text += line;
+        char number[16];
+        std::snprintf(number, sizeof(number), "  #%02u ", i);
+        text += number + DescribeFrame(reinterpret_cast<DWORD64>(frames[i]), true) + "\n";
     }
     const bool removed = AppendDred(text);
     REXLOG_CRITICAL("{}", text);
@@ -382,7 +380,6 @@ LONG CALLBACK OnException(EXCEPTION_POINTERS* info) {
 
 // recompiled functions by their host address, to their guest address
 std::unordered_map<uintptr_t, uint32_t> g_guest_functions;
-HMODULE g_exe = nullptr;
 
 // the start of the function a RUNTIME_FUNCTION belongs to: a function the
 // compiler split has entries for its parts, chained to the first
@@ -398,7 +395,17 @@ const RUNTIME_FUNCTION* PrimaryEntry(const RUNTIME_FUNCTION* fn, DWORD64 image_b
     return fn;
 }
 
-// "0x82517400 (band3.exe+0x1234)" for a recompiled function's frame, else module+RVA
+// whether a function is one that writes crashes up, which every abort() has on
+// its stack: it says nothing of which crash it was
+bool WritesCrashes(uintptr_t start) {
+    return start == reinterpret_cast<uintptr_t>(&DumpStack) || start == reinterpret_cast<uintptr_t>(&OnAbort) ||
+           start == reinterpret_cast<uintptr_t>(&OnTerminate) ||
+           start == reinterpret_cast<uintptr_t>(&OnInvalidParameter) ||
+           start == reinterpret_cast<uintptr_t>(&OnException);
+}
+
+// "guest 0x82517400 (band3.exe+0x1234)" for a recompiled function's frame, else
+// module+RVA, with where in the function for band3's own and the SDK's
 std::string DescribeFrame(DWORD64 pc, bool return_address) {
     // a return address can be just past its function's end, after a call that doesn't return
     const DWORD64 lookup = return_address ? pc - 1 : pc;
@@ -409,21 +416,25 @@ std::string DescribeFrame(DWORD64 pc, bool return_address) {
     char name[MAX_PATH] = "?";
     if (mod) GetModuleFileNameA(mod, name, MAX_PATH);
     const char* file = std::strrchr(name, '\\');
-    char where[MAX_PATH + 32];
-    std::snprintf(where, sizeof(where), "%s+0x%llX", file ? file + 1 : name,
-                  static_cast<unsigned long long>(pc - reinterpret_cast<DWORD64>(mod)));
-    if (mod == g_exe) {
+    const std::string_view module = file ? file + 1 : name;
+    const uint64_t offset = pc - reinterpret_cast<DWORD64>(mod);
+    if (mod && (mod == GetModuleHandleW(nullptr) || module.starts_with("rex"))) {
         DWORD64 image_base = 0;
         if (const auto* fn = RtlLookupFunctionEntry(lookup, &image_base, nullptr)) {
-            const uintptr_t start = image_base + PrimaryEntry(fn, image_base)->BeginAddress;
+            const RUNTIME_FUNCTION* first = PrimaryEntry(fn, image_base);
+            const uintptr_t start = image_base + first->BeginAddress;
             if (auto it = g_guest_functions.find(start); it != g_guest_functions.end()) {
-                char guest[MAX_PATH + 64];
-                std::snprintf(guest, sizeof(guest), "guest 0x%08X (%s)", it->second, where);
-                return guest;
+                char guest[32];
+                std::snprintf(guest, sizeof(guest), "guest 0x%08X (", it->second);
+                return guest + band3::crash_report::FormatFrame(module, offset, std::nullopt, 0) + ")";
+            }
+            if (!WritesCrashes(start)) {
+                return band3::crash_report::FormatFrame(module, offset, pc - start,
+                                                        first->EndAddress - first->BeginAddress);
             }
         }
     }
-    return where;
+    return band3::crash_report::FormatFrame(module, offset, std::nullopt, 0);
 }
 
 // the frames from a context outward, unwound, each on a line of its own
@@ -639,6 +650,12 @@ void InstallUnhandledFilter() {
     if (previous != OnUnhandledException) g_previous_filter = previous;
 }
 
+// abort()'s and std::terminate's, which the SDK's own crash reporter takes too
+void InstallAbortHandlers() {
+    std::signal(SIGABRT, OnAbort);
+    std::set_terminate(OnTerminate);
+}
+
 // BAND3_CRASH_TEST's: past the end of a stack
 int Recurse(int depth) {
     volatile char frame[4096];
@@ -652,8 +669,7 @@ struct Install {
         StartCrashThread();
         InstallUnhandledFilter();
         AddVectoredExceptionHandler(1, OnException);
-        std::signal(SIGABRT, OnAbort);
-        std::set_terminate(OnTerminate);
+        InstallAbortHandlers();
         _set_invalid_parameter_handler(OnInvalidParameter);
     }
 } g_install;
@@ -673,13 +689,15 @@ void SetIndexedDrawNamer(std::string (*namer)(uint32_t before, uint32_t total)) 
 }
 
 void WatchGuestFaults() {
-    g_exe = GetModuleHandleW(nullptr);
     for (const PPCFuncMapping* m = kPPCFuncMappings; m->host; m++) {
         g_guest_functions.emplace(reinterpret_cast<uintptr_t>(m->host), static_cast<uint32_t>(m->address));
     }
     rex::platform::ExceptionHandler::Install(OnGuestFault, nullptr);
     // again, ahead of any filter the SDK set up meanwhile, which it hands on to
     InstallUnhandledFilter();
+    // and in place of its crash reporter's, which only logs: no report, minidump
+    // or notice at the next start
+    InstallAbortHandlers();
 }
 
 void WatchD3D12Device(void* device, void* direct_queue) {
