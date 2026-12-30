@@ -56,10 +56,14 @@ int64_t WrittenAt(const fs::path& path) {
 }
 
 void RecordsStore::Load(const fs::path& folder) {
-    {
+    const auto loaded = [&] {
         std::lock_guard lock(mutex_);
-        if (loaded_) return;
-    }
+        return loaded_;
+    };
+    if (loaded()) return;
+    // Windows doesn't replace a file that's being read, so no write meanwhile
+    std::unique_lock write_lock(write_mutex_);
+    if (loaded()) return;  // another thread read it while this one waited
     // no folder is one nothing was downloaded to yet, or a drive that isn't
     // there: a download makes it, or finds it again, and it's read then
     std::error_code ec;
@@ -89,7 +93,6 @@ void RecordsStore::Load(const fs::path& folder) {
     }
     {
         std::lock_guard lock(mutex_);
-        if (loaded_) return;
         // a download that finished meanwhile is newer than the file
         for (auto& [file_id, record] : records_) {
             read.insert_or_assign(file_id, std::move(record));
@@ -99,6 +102,7 @@ void RecordsStore::Load(const fs::path& folder) {
         check_ = ParseCheckState(text);
         loaded_ = true;
     }
+    write_lock.unlock();
     if (save) Save(folder);
 }
 

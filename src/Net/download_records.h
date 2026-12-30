@@ -42,8 +42,8 @@ private:
     }
 
     std::function<void(const std::string&)> warn_;
-    // held to write the file, and taken before mutex_: what's written is what
-    // the records are by then, so the last write is never an older version
+    // held to read or write the file, and taken before mutex_: what's written
+    // is what the records are by then, so the last write is never an older version
     std::mutex write_mutex_;
     mutable std::mutex mutex_;
     DownloadRecords records_;

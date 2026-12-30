@@ -4,6 +4,8 @@
 #include <doctest/doctest.h>
 #include <filesystem>
 #include <fstream>
+#include <latch>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -149,19 +151,27 @@ TEST_CASE("a record without a time takes its file's") {
 
 TEST_CASE("the last write has every thread's changes") {
     const Folder folder("band3_records_threads_test");
-    std::vector<std::string> warnings;
-    for (int round = 0; round < 20; round++) {
-        fs::remove(folder.File());
-        RecordsStore store([&](const std::string& what) { warnings.push_back(what); });
+    std::mutex warnings_mutex;
+    std::string warnings;  // text, so a failure says what they were
+    for (int round = 0; round < 40; round++) {
+        // a file to read first: one thread's write mustn't replace it while
+        // another still reads it, which Windows refuses
+        Write(folder.File(), FormatRecords({{"old", Rec("song_old", "v")}}));
+        RecordsStore store([&](const std::string& what) {
+            std::lock_guard lock(warnings_mutex);
+            warnings += what + "; ";
+        });
+        std::latch ready(8);
         std::vector<std::thread> threads;
         for (int t = 0; t < 8; t++) {
             threads.emplace_back([&, t] {
+                ready.arrive_and_wait();
                 const std::string id = "f" + std::to_string(t);
                 Put(store, folder.path, id, Rec("song_" + id, "v"));
             });
         }
         for (auto& thread : threads) thread.join();
-        CHECK(ParseRecords(folder.Text()).size() == 8);
+        CHECK(ParseRecords(folder.Text()).size() == 9);
     }
-    CHECK(warnings.empty());
+    CHECK(warnings == "");
 }
