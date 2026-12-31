@@ -1286,12 +1286,14 @@ public:
         }
         return std::format(
             "{{\"size\":[{},{}],\"rounds\":{},\"timed\":{},\"gpu_ms\":{:.4f},\"ms\":{:.3f},"
-            "\"record_ms\":{:.3f},\"draws\":{:.0f},\"variant_draws\":{:.0f},\"gpu\":{{{}}}}}",
+            "\"plan_ms\":{:.3f},\"record_ms\":{:.3f},\"draws\":{:.0f},\"variant_draws\":{:.0f},"
+            "\"gpu\":{{{}}}}}",
             width, height, got.size(), got[0].gpu_timed ? "true" : "false",
             mid([](const render::GpuStats& g) {
                 return g.gpu_total_ms - g.gpu_ms[render::gpu_timing::kReadback];
             }),
             mid([](const render::GpuStats& g) { return g.ms; }),
+            mid([](const render::GpuStats& g) { return g.plan_ms; }),
             mid([](const render::GpuStats& g) { return g.record_ms; }),
             mid([](const render::GpuStats& g) { return g.draws; }),
             mid([](const render::GpuStats& g) { return g.variant_draws; }), parts);
@@ -2144,7 +2146,8 @@ private:
         for (int i = 0; i < P::kNumSteps; i++)
             if (p.step_calls[i])
                 c.counts.emplace_back(std::string(P::kStepNames[i]) + "_n", p.step_calls[i]);
-        c.sizes = {{"rts", p.rts}, {"geoms", p.geoms}, {"texs", p.texs}, {"map_texs", p.map_texs}};
+        c.sizes = {{"rts", p.rts}, {"geoms", p.geoms}, {"texs", p.texs}, {"map_texs", p.map_texs},
+                   {"deferred_waiting", uint64_t(render::DeferredWork::Waiting())}};
         return c;
     }
 

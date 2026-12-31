@@ -799,6 +799,7 @@ std::shared_ptr<const Geometry> CaptureGeometry(const Guest& g, uint32_t geom,
         d->unwrap = unwrap;
         S().profile.geom_copy_bytes += d->vb.size() + d->ib.size();
         out->deferred = std::move(d);
+        g_left_copies.Add(std::shared_ptr<const Geometry>(out));
         cache[geom] = GeomEntry{key, out};
         Lap(S(), CaptureProfile::kStepGeomMiss);
         return out;
@@ -874,6 +875,7 @@ std::shared_ptr<Texture> CopyForLater(const Guest& g, const uint8_t* src, const 
             CopyGuestBytes(mips, l.mip_address, guest_format::MipChainBytes(f), d->mips);
     std::copy(f, f + 6, d->fetch);
     tex->deferred = std::move(d);
+    g_left_copies.Add(std::shared_ptr<const Texture>(tex));
     return tex;
 }
 
@@ -2896,6 +2898,7 @@ std::shared_ptr<const FrameCapture> LatestCapture(
     if (!latest) return latest;
     const auto start = std::chrono::steady_clock::now();
     DecodeDeferred(*latest);
+    g_left_copies.Sweep();
     if (decode_ms)
         *decode_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
                                                                start)

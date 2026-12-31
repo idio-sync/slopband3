@@ -175,7 +175,7 @@ TEST_CASE("a fur shell is decoded from its mesh, which it leaves as it was") {
     CHECK(shell.indices == mesh->indices);
     CHECK(shell.verts[2].pos[1] == doctest::Approx(c.want[1]).epsilon(1e-4));
     CHECK(mesh->verts[2].pos[1] == c.pos[1]);
-    CHECK(shell.deferred->done);
+    CHECK(shell.deferred->work.done());
     CHECK_FALSE(shell.deferred->fur);
 }
 

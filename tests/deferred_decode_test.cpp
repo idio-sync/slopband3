@@ -833,6 +833,72 @@ TEST_CASE("a frame's deferred textures and geometry are all decoded before it's 
     CHECK(g_deferred_decode.decodes.load() == decodes + 5);
 }
 
+TEST_CASE("a frame is searched for what's undecoded only while something anywhere is") {
+    const int64_t before = DeferredWork::Waiting();
+    std::vector<uint8_t> vb(36 * 3), ib = {0, 0, 0, 1, 0, 2};
+    Fill(vb, 4);
+    auto mesh = [&] {
+        auto g = std::make_shared<Geometry>();
+        auto d = std::make_shared<DeferredGeometry>();
+        d->vb = vb;
+        d->ib = ib;
+        d->num_verts = d->num_indices = 3;
+        g->deferred = d;
+        return g;
+    };
+    auto drawn = mesh(), dropped = mesh();
+    CHECK(DeferredWork::Waiting() == before + 2);
+    FrameCapture fc;
+    DrawItem item{};
+    item.geom = drawn;
+    fc.draws.push_back(item);
+    CHECK(GatherPending(fc).size() == 1);
+    DecodeDeferred(fc);
+    CHECK(DeferredWork::Waiting() == before + 1);
+    // again, and let go once decoded: counted off once
+    DecodeDeferred(*drawn);
+    fc.draws.clear();
+    drawn.reset();
+    CHECK(DeferredWork::Waiting() == before + 1);
+    // let go before it was decoded
+    dropped.reset();
+    CHECK(DeferredWork::Waiting() == before);
+}
+
+TEST_CASE("a copy no frame draws is decoded after some frames, a few at a time") {
+    const int64_t before = DeferredWork::Waiting();
+    std::vector<uint8_t> vb(36 * 3), ib = {0, 0, 0, 1, 0, 2};
+    Fill(vb, 4);
+    LeftCopies left;
+    auto mesh = [&] {
+        auto g = std::make_shared<Geometry>();
+        auto d = std::make_shared<DeferredGeometry>();
+        d->vb = vb;
+        d->ib = ib;
+        d->num_verts = d->num_indices = 3;
+        g->deferred = d;
+        left.Add(std::shared_ptr<const Geometry>(g));
+        return g;
+    };
+    std::vector<std::shared_ptr<Geometry>> kept;
+    for (size_t i = 0; i < LeftCopies::kAtOnce + 1; i++) kept.push_back(mesh());
+    auto drawn = mesh();
+    mesh();  // let go
+    CHECK(left.size() == LeftCopies::kAtOnce + 3);
+    DecodeDeferred(*drawn);
+    left.Sweep();
+    CHECK(left.size() == LeftCopies::kAtOnce + 1);
+    for (uint32_t i = 2; i < LeftCopies::kFrames; i++) left.Sweep();
+    CHECK(DeferredWork::Waiting() == before + int64_t(LeftCopies::kAtOnce) + 1);
+    left.Sweep();
+    CHECK(DeferredWork::Waiting() == before + 1);
+    CHECK(kept.front()->verts.size() == 3);
+    left.Sweep();
+    CHECK(DeferredWork::Waiting() == before);
+    CHECK(kept.back()->verts.size() == 3);
+    CHECK(left.size() == 0);
+}
+
 TEST_CASE("a frame's textures kept as blocks all have their rgba for a capture file") {
     KeepBlocks keep;
     uint32_t f[6];

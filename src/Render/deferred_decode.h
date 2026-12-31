@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -102,7 +103,7 @@ inline void DecodeDeferred(const Texture& t) {
         d.bytes = {};
         d.mips = {};
         deferred_detail::Count(start, bytes);
-        d.done.store(true, std::memory_order_release);
+        d.work.Finish();
     });
 }
 
@@ -146,7 +147,7 @@ inline void DecodeDeferred(const Geometry& g) {
         d.fur.reset();
         deferred_detail::Count(start, out.verts.size() * sizeof(Vertex) +
                                           out.indices.size() * sizeof(uint16_t));
-        d.done.store(true, std::memory_order_release);
+        d.work.Finish();
     });
 }
 
@@ -162,14 +163,17 @@ struct PendingDecode {
 // biggest doesn't start last on the helpers
 inline std::vector<PendingDecode> GatherPending(const FrameCapture& fc) {
     std::vector<PendingDecode> out;
+    // nearly every frame: looking at each draw's and shade's textures took the
+    // worker 7% of its time
+    if (DeferredWork::Waiting() == 0) return out;
     const auto tex = [&](const Texture* t) {
-        if (!t || !t->deferred || t->deferred->done.load(std::memory_order_acquire)) return;
+        if (!t || !t->deferred || t->deferred->work.done()) return;
         const uint32_t* f = t->deferred->fetch;
         out.push_back({t, nullptr,
                        uint64_t(guest_format::BaseLevelBytes(f)) + guest_format::MipChainBytes(f)});
     };
     const auto geom = [&](const Geometry* g) {
-        if (!g || !g->deferred || g->deferred->done.load(std::memory_order_acquire)) return;
+        if (!g || !g->deferred || g->deferred->work.done()) return;
         const DeferredGeometry& d = *g->deferred;
         out.push_back({nullptr, g,
                        uint64_t(d.num_verts) * guest_format::kPackedVertSize +
@@ -317,6 +321,67 @@ inline void DecodeDeferred(const FrameCapture& fc) {
     else
         deferred_detail::Pool().Run(work, helpers);
 }
+
+// The capture's cached copies not decoded yet. A frame the worker passed over
+// may leave some that no later one draws, and while any waits every frame is
+// searched (GatherPending), so what's left long enough is decoded all the same.
+class LeftCopies {
+public:
+    void Add(std::weak_ptr<const Texture> tex) { Put({std::move(tex), {}, 0}); }
+    void Add(std::weak_ptr<const Geometry> geom) { Put({{}, std::move(geom), 0}); }
+
+    // Once for each frame taken, after its own are decoded
+    void Sweep() {
+        std::vector<std::shared_ptr<const Texture>> texs;
+        std::vector<std::shared_ptr<const Geometry>> geoms;
+        {
+            std::lock_guard lock(mutex_);
+            // each here was counted before it was added
+            if (DeferredWork::Waiting() == 0) {
+                copies_.clear();
+                return;
+            }
+            std::erase_if(copies_, [&](Copy& c) {
+                const auto t = c.tex.lock();
+                const auto g = c.geom.lock();
+                if (t ? t->deferred->work.done() : !g || g->deferred->work.done()) return true;
+                if (++c.frames < kFrames || texs.size() + geoms.size() >= kAtOnce) return false;
+                if (t) texs.push_back(t);
+                else geoms.push_back(g);
+                return true;
+            });
+        }
+        for (const auto& t : texs) DecodeDeferred(*t);
+        for (const auto& g : geoms) DecodeDeferred(*g);
+    }
+
+    size_t size() {
+        std::lock_guard lock(mutex_);
+        return copies_.size();
+    }
+
+    // frames a copy waits for one that draws it, and how many are decoded in
+    // one frame after that
+    static constexpr uint32_t kFrames = 30;
+    static constexpr size_t kAtOnce = 2;
+
+private:
+    struct Copy {
+        std::weak_ptr<const Texture> tex;
+        std::weak_ptr<const Geometry> geom;
+        uint32_t frames = 0;
+    };
+    void Put(Copy c) {
+        std::lock_guard lock(mutex_);
+        // no one is taking frames
+        if (copies_.size() >= 4096) copies_.clear();
+        copies_.push_back(std::move(c));
+    }
+
+    std::mutex mutex_;
+    std::vector<Copy> copies_;
+};
+inline LeftCopies g_left_copies;
 
 // DecodeDeferred plus every texture's rgba, for a capture file
 inline void EnsureRgba(const FrameCapture& fc) {

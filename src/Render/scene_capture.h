@@ -53,13 +53,36 @@ struct Vertex {
     float tan[4];
 };
 
+// How many copies (DeferredGeometry, DeferredPixels) anywhere are still to be
+// decoded: with none, a frame needn't be searched for them (deferred_decode.h's
+// GatherPending). One counts from being made until decoded or let go.
+class DeferredWork {
+public:
+    DeferredWork() { waiting_.fetch_add(1, std::memory_order_relaxed); }
+    ~DeferredWork() {
+        if (!done()) waiting_.fetch_sub(1, std::memory_order_release);
+    }
+    DeferredWork(const DeferredWork&) = delete;
+    DeferredWork& operator=(const DeferredWork&) = delete;
+    bool done() const { return done_.load(std::memory_order_acquire); }
+    // what was decoded is seen by whoever sees this, or the count without it
+    void Finish() {
+        if (!done_.exchange(true, std::memory_order_release))
+            waiting_.fetch_sub(1, std::memory_order_release);
+    }
+    static int64_t Waiting() { return waiting_.load(std::memory_order_acquire); }
+
+private:
+    std::atomic<bool> done_{false};
+    inline static std::atomic<int64_t> waiting_{0};
+};
+
 // A mesh's raw guest vertex and index bytes, for decoding later
 // (Geometry::deferred, DecodeGeometryBytes). `faces`: the game thread's answer
 // to whether it keeps a face, which indices can't tell
 struct DeferredGeometry {
     std::once_flag once;
-    // set once decoded (deferred_decode.h's GatherPending)
-    std::atomic<bool> done{false};
+    DeferredWork work;
     std::vector<uint8_t> vb, ib;
     uint32_t num_verts = 0, num_indices = 0;
     bool faces = false;
@@ -249,8 +272,7 @@ static_assert(sizeof(TexSampler) == 16, "TexSampler has no padding");
 // chain (MipChainBytes; empty if none or unreadable)
 struct DeferredPixels {
     std::once_flag once;
-    // set once decoded (deferred_decode.h's GatherPending)
-    std::atomic<bool> done{false};
+    DeferredWork work;
     std::vector<uint8_t> bytes;
     std::vector<uint8_t> mips;
     uint32_t fetch[6] = {};
