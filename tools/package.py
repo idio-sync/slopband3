@@ -22,7 +22,8 @@ out/package/slopband3-<commit>-<build folder>.zip, everything under a band3 fold
 
 An Android build (out/build/android-arm64-release) zips its app the same way: slopband3.apk
 in place of band3 and its libraries, and none of what only a PC uses (files.txt and Content
-Import's scripts).
+Import's scripts). Its library with symbols goes beside the zip as
+slopband3-<commit>-<build folder>.so, for tools/symbolize.py to name a crash report's frames.
 
 No game files: the player brings their own. band3.map goes beside the zip
 (slopband3-<commit>-<build folder>.map), not in it: it resolves the frames a crash
@@ -55,6 +56,8 @@ import settings_reference
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # what the band3_android target makes, in an Android build's folder
 APK = os.path.join("band3_android", "Release", "band3_android.apk")
+# and band3's library with the symbols the app's copy lacks (cmake/android_strip.cmake)
+ANDROID_SYMBOLS = os.path.join("symbols", "libband3.so")
 DEFAULT_BUILD = os.path.join("out", "build", "win-amd64-release")
 OUT = os.path.join(REPO, "out", "package")
 FALLBACK_URL = "https://github.com/idio-sync/slopband3"
@@ -381,7 +384,12 @@ def main(argv):
     os.makedirs(OUT, exist_ok=True)
     zip_path = os.path.join(OUT, name + ".zip")
     if android:
+        symbols = os.path.join(build_dir, ANDROID_SYMBOLS)
+        if not os.path.isfile(symbols):
+            sys.exit(f"no {ANDROID_SYMBOLS} in {build_dir}: build the band3_android target again")
         package_android(build_dir, zip_path, commit, full_commit, dirty)
+        shutil.copy2(symbols, os.path.join(OUT, name + ".so"))
+        print(os.path.join(OUT, name + ".so"), "(keep: names the frames in this build's crash reports)")
         return 0
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
