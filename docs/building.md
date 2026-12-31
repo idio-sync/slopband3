@@ -18,10 +18,11 @@
     videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build
     (rebuilt by `tools/build_ffmpeg.sh` in MSYS2's MinGW64 shell). `-DBAND3_FFMPEG_ROOT=<folder>`
     uses another; `-DBAND3_FFMPEG=OFF` leaves it out.
-  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang-20 lld-20 g++-13
+  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang-20 lld-20 llvm-20 g++-13
     libasound2-dev libcurl4-openssl-dev libpipewire-0.3-dev libvulkan-dev`. The SDK asks for
     clang 20 or newer, lld and GCC 13's C++ library, and picks GCC 13's over a newer one that's
-    installed too. libvulkan-dev is for Vulkan's headers. ALSA is for MIDI drum kits, libcurl for
+    installed too. llvm-20 has `llvm-profdata`, for [the profile](#the-profile). libvulkan-dev
+    is for Vulkan's headers. ALSA is for MIDI drum kits, libcurl for
     [RhythmVerse](integrations.md#rhythmverse) and PipeWire's headers for `pipewire_audio`
     (band3 opens PipeWire's library itself, so it still starts without it); band3 builds
     without them, minus those features. FFmpeg for music videos comes with the source in `deps/`, as on Windows
@@ -247,6 +248,7 @@ For checks that run the game itself, see the [test harness](dev/test-harness.md)
 - The [test harness](dev/test-harness.md) launches the game and drives it with scripts
   (`tools/band3ctl.py`, `tests/game/*.b3t`).
 - [Render checks](dev/render-checks.md) set the native renderer's picture against the game's.
+- [The profile](#the-profile) below is what the compiler optimizes for.
 - [Profiling](#profiling) below uses Tracy.
 - [Native renderer internals](dev/native-renderer-internals.md) has how the renderer works.
 
@@ -263,6 +265,20 @@ old SDK and fails as soon as band3 uses something only the new one has.
 2. Update the SDK link and version under [Requirements](#requirements) above and in the
    README's quick start.
 3. Run the compile check above against the new SDK before pushing.
+
+## The profile
+
+Release builds are optimized for `profiles/band3.proftext`, which counts how often each piece
+of the recompiled game and of band3 ran in recorded play: about 4% less work a frame on the
+game's thread, measured on two songs on Windows (2026-12-31). A function that has changed since
+the recording is compiled as without a profile, so an old one does no harm. It needs the
+compiler's own `llvm-profdata`, which LLVM's Windows installer brings; without it, configure
+warns and builds without the profile. `-DBAND3_PROFILE=off` does without it too.
+
+Record again when much of the recompiled code has changed (a new SDK, new codegen options):
+configure as usual with `-B out/build/record -DBAND3_PROFILE=record`, build, then play it with
+`python tools/record_profile.py out/build/record/band3.exe` (Windows, about 25 minutes, with
+nothing else running) and commit the new `profiles/band3.proftext`.
 
 ## Profiling
 

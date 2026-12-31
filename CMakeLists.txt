@@ -31,6 +31,10 @@ if(CMAKE_CROSSCOMPILING AND NOT ANDROID AND TARGET rex::rexglue)
     endforeach()
 endif()
 
+# Profile-guided optimization with profiles/band3.proftext, a recording of what
+# runs as band3 is played (docs/building.md, "The profile")
+include(cmake/profile.cmake)
+
 rexglue_project(band3)
 
 # The SDK compiles the generated code with asynchronous EH for guest SEH
