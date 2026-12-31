@@ -8,8 +8,9 @@ commits that made them have the rest.
 
 With `native_fill_window` on (the default), the game draws at the window's shape
 ([below](#filling-the-window)); off, the picture keeps the game's 16:9 with black bars, or
-stretches with `present_letterbox` off. On Windows frames reach the window without leaving
-the GPU; elsewhere, with `native_view_backend` cpu, or with `native_present_zero_copy` off,
+stretches with `present_letterbox` off. Frames reach the window without leaving the GPU, on
+Linux too since 2026-12-28 (band3's own present there draws on the native renderer's device);
+with `native_view_backend` cpu, or with `native_present_zero_copy` off,
 each is read back and uploaded (the log says which: `native present: zero-copy` or
 `native present: uploading each frame (<why>)`). On Microsoft's software rasterizer (WARP)
 it draws on the CPU, since sharing the emulated GPU's Direct3D 12 device there crashes.
@@ -1135,11 +1136,10 @@ the background; the bars above and below it, and the player bar, still span the 
 
 With `renderer` native band3 doesn't load the emulated GPU at all. On Windows it presents on
 the SDK's Direct3D 12 device, which the native renderer draws on, zero-copy; on Linux it
-presents through the SDK's Vulkan presenter, each frame read back and uploaded: SDL_gpu and
-the SDK each make their own Vulkan device, so the presenter can't sample the native
-renderer's frames in place. With `native_upload_pipeline` (on) the next frame is recorded
-while the GPU draws and reads back the one before, and the presenter waits for the vertical
-blank (FIFO), as Direct3D 12's does. The
+presents by itself, with SDL_gpu on the native renderer's own Vulkan device, zero-copy too.
+Only where frames can't be shown in place is each read back and uploaded; then, with
+`native_upload_pipeline` (on), the next frame is recorded while the GPU draws and reads back
+the one before. The
 game still sends its GPU commands and waits on what the GPU does with them, so band3's
 sync-only GPU (`src/Render/sync_gpu/`) reads them and does only what the game waits on: the
 fences, the swap's interrupt, the vertical blanks, the occlusion queries' results (which
@@ -1192,7 +1192,8 @@ song's post frames went from 11.1 to 6.2 ms (median), latency from 22.5 to 17.5 
 repeated frames fell by a sixth, the picture the same. On a Radeon AI PRO R9700 at 120 Hz it
 made things worse, so only integrated GPUs and the Steam Deck get it by themselves
 (`native_world_ahead_auto`). The log says which applied, for example
-`native_world_ahead: on by itself (integrated GPU: AMD Radeon(TM) Graphics)`. On Linux it does
-nothing unless `native_upload_pipeline` is off too, which the window's frames otherwise go
-through: on the Steam Deck at 1080p the two together cut latency from 25 to 21 ms, but
-repeated frames went from 23 to 32 per 28 s.
+`native_world_ahead: on by itself (integrated GPU: AMD Radeon(TM) Graphics)`. It does nothing
+where frames are uploaded to the window with `native_upload_pipeline` on. Linux did that until
+2026-12-28; on the Steam Deck at 1080p, then, drawing ahead with that off cut latency from 25
+to 21 ms, but repeated frames went from 23 to 32 per 28 s. Now that the Deck's frames are
+shown in place it's on there by itself, which hasn't been measured.

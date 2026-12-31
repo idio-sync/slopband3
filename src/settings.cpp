@@ -1485,10 +1485,10 @@ REXCVAR_DEFINE_BOOL(native_present_pipeline, false, "Band3/Advanced/Native rende
     "aren't released on this path)");
 
 REXCVAR_DEFINE_BOOL(native_upload_pipeline, true, "Band3/Advanced/Native renderer",
-    "With the native picture shown, on the upload path (Vulkan, where the window can't sample "
-    "the native renderer's frames in place), record the next frame while the GPU draws and "
-    "reads back the one before, so a frame costs the longer of its CPU and GPU time rather "
-    "than both; off waits for each frame and its read-back right after sending it");
+    "With the native picture shown, on the upload path (only where the window can't show the "
+    "native renderer's frames in place; the log says so), record the next frame while the GPU "
+    "draws and reads back the one before, so a frame costs the longer of its CPU and GPU time "
+    "rather than both; off waits for each frame and its read-back right after sending it");
 
 REXCVAR_DEFINE_BOOL(native_world_ahead, false, "Band3/Advanced/Native renderer",
     "Experimental: with RB3's even/odd rendering, draw each world frame's venue on the GPU "
@@ -1502,8 +1502,8 @@ REXCVAR_DEFINE_BOOL(native_world_ahead, false, "Band3/Advanced/Native renderer",
     "laptop's Radeon 680M at 60 Hz: 5 ms less latency, a sixth fewer repeated frames) and not "
     "on other GPUs, as on a fast desktop GPU at 120 Hz it made things worse. It sends GPU work "
     "it doesn't wait for, as the setup that once hung AMD GPUs did (not seen with this one). "
-    "Not with native_present_pipeline on, or on Linux native_upload_pipeline (on by default), "
-    "which wait differently");
+    "Not with native_present_pipeline on, or where frames are uploaded to the window with "
+    "native_upload_pipeline on, which wait differently");
 
 REXCVAR_DEFINE_BOOL(native_world_ahead_auto, true, "Band3/Advanced/Native renderer",
     "Draw the world ahead (native_world_ahead) by itself on an integrated GPU (one that shares "
@@ -1511,8 +1511,7 @@ REXCVAR_DEFINE_BOOL(native_world_ahead_auto, true, "Band3/Advanced/Native render
     "1920x1200, 60 Hz, a song's post frames went from 11.1 to 6.2 ms, latency from 22.5 to "
     "17.5 ms and repeated frames fell by a sixth, the picture the same. Not on other GPUs: a "
     "fast desktop one at 120 Hz did worse with it. native_world_ahead on draws it ahead on any "
-    "GPU either way; with this off, only that does. On Linux neither does while "
-    "native_upload_pipeline is on, its default. The log says which applied, with the GPU's "
+    "GPU either way; with this off, only that does. The log says which applied, with the GPU's "
     "name");
 
 // read by src/Render/query_answers.cpp and the sync-only GPU

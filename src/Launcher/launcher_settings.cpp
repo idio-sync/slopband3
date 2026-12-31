@@ -737,11 +737,9 @@ constexpr Setting kSettings[] = {
      .label = "Compress character textures", .widget = kCheckbox, .renderers = kWithEmulatedGpu,
      .advanced = true,
      .about = "Saves video memory on character textures. Applies to characters loaded afterwards."},
-    // on Linux the upload path (native_upload_pipeline, on by default) never
-    // draws the world ahead, so the two rows would do nothing there
     {.cvar = "native_world_ahead_auto", .category = kGraphics, .section = "Performance",
      .label = "Draw ahead", .widget = kComboPair, .choices = kDrawAhead, .renderers = kWithNative,
-     .companion = "native_world_ahead", .advanced = true, .windows_only = true,
+     .companion = "native_world_ahead", .advanced = true,
      .note = "On is experimental. On fast GPUs at high refresh rates it may repeat more frames; "
              "band3 auto-checks and keeps whichever performs better",
      .about = "Draws the venue ahead of the next frame to reduce repeated frames and delay. Auto "

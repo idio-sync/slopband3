@@ -1026,22 +1026,19 @@ TEST_CASE("renderer offers native and emulated on Windows and Linux, both only o
     }
 }
 
-TEST_CASE("drawing the world ahead shows on Windows only") {
-    // Linux's upload path never draws it ahead (native_upload_pipeline)
+TEST_CASE("the native renderer's performance rows show on Linux too") {
     GraphicsTab windows("native");
     GraphicsTab linux_tab("native");
     linux_tab.f.env.windows = false;
     linux_tab.model.emplace(SettingTable(), linux_tab.f.env, linux_tab.f.store);
-    for (const char* cvar : {"native_world_ahead_auto"}) {
+    // Linux's frames are shown in place too, so it draws the world ahead
+    for (const char* cvar : {"native_world_ahead_auto", "native_deferred_decode_threads"}) {
         INFO(cvar);
         const Setting* row = FindSetting(SettingTable(), cvar);
         REQUIRE(row);
         CHECK(windows.model->Visible(*row));
-        CHECK_FALSE(linux_tab.model->Visible(*row));
+        CHECK(linux_tab.model->Visible(*row));
     }
-    const Setting* threads = FindSetting(SettingTable(), "native_deferred_decode_threads");
-    REQUIRE(threads);
-    CHECK(linux_tab.model->Visible(*threads));
 }
 
 TEST_CASE("VR's rows show on Windows with the native renderer, its others once it's on") {
