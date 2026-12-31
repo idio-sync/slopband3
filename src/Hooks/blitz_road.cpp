@@ -20,8 +20,8 @@
 
 // Blitz's look (blitz_road). The game has one highway, the player's, showing the
 // part being played. This draws that highway once more for each other part, to
-// its sides, with the part's own notes on it, and moves the camera over when
-// the player changes parts.
+// its sides, with the part's own notes on it, and moves the camera some of the
+// way over when the player changes parts.
 //
 // - Drawing (TrackDir::DrawShowing): the highway is a few layers drawn one after
 //   another. Each is drawn for each part, with the camera moved sideways and the
@@ -36,6 +36,7 @@
 //   beat lines come up as much earlier (TrackDir::TopSeconds), as fast as ever.
 // - Only the played part's road has pads. The others have their part's icon, which
 //   the overlay draws where RoadPlane says the road is.
+// - The crowd meter isn't drawn (RndDir::DrawShowing): the ladder goes there.
 // - Two lanes: two of the five pads on the strikeline are moved apart and
 //   widened, and the notes follow them; the other three are put away. The pads
 //   are kept from song to song, so they're put back for one that isn't Blitz.
@@ -44,6 +45,8 @@
 // (GemManager.cpp, NowBar.cpp, GemSmasher.h, GemRepTemplate.h, Tail.cpp),
 // src/system/rndobj (Trans.h, Dir.h, Mesh.h, Mat.h).
 
+extern "C" void __imp__BandCrowdMeter__Poll(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__RndDir__DrawShowing(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__TrackDir__DrawShowing(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__TrackDir__TopSeconds(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemManager__Poll(PPCContext& ctx, uint8_t* base);
@@ -94,6 +97,7 @@ constexpr uint32_t kTrans_Dirty = 0x9c;
 // RndDir (TrackDir is one): its RndDrawable and its RndTransformable
 constexpr uint32_t kDir_Drawable = 160;
 constexpr uint32_t kDir_Trans = 212;
+constexpr uint32_t kDir_Pollable = 392;  // its RndPollable
 // TrackDir
 constexpr uint32_t kTrack_Cam = kDir_Drawable + 332;
 constexpr uint32_t kTrack_YPerSecond = 0x254;
@@ -202,6 +206,7 @@ struct Road {
     std::array<uint32_t, std::size(kLong)> longer{};  // kLong's
 };
 Road g_road;
+uint32_t g_meter = 0;  // the crowd meter's RndDrawable
 blitz::RoadPlane g_plane;
 std::chrono::steady_clock::time_point g_plane_at{};
 
@@ -809,7 +814,7 @@ void Draw(const PPCContext& ctx, uint8_t* base, uint32_t dir) {
     TaskMgr__Seconds(call, base);
     const float along = static_cast<float>(call.f1.f64) * LoadF(base, dir + kTrack_YPerSecond);
     const float slid = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - g_road.slid_at).count();
-    const float x = blitz::SlideLeft(g_road.slide_from, slid) * kPitch;
+    const float x = blitz::CameraAt(blitz::SlideLeft(g_road.slide_from, slid), song.run.Middle(song.current)) * kPitch;
 
     SetPlane(base, cam, xfm, x, song);
 
@@ -885,6 +890,21 @@ extern "C" REX_FUNC(TrackDir__DrawShowing)
     const uint32_t dir = ctx.r3.u32 - kDir_Drawable;
     if (!Drawn(ctx, base, dir)) return __imp__TrackDir__DrawShowing(ctx, base);
     Draw(ctx, base, dir);
+}
+
+// void BandCrowdMeter::Poll()
+extern "C" REX_FUNC(BandCrowdMeter__Poll)
+{
+    g_meter = ctx.r3.u32 - kDir_Pollable + kDir_Drawable;
+    __imp__BandCrowdMeter__Poll(ctx, base);
+}
+
+// void RndDir::DrawShowing(): not the crowd meter's, as nobody can fail in Blitz
+// and the ladder is where it goes
+extern "C" REX_FUNC(RndDir__DrawShowing)
+{
+    if (ctx.r3.u32 == g_meter && blitz::RoadOn()) return;
+    __imp__RndDir__DrawShowing(ctx, base);
 }
 
 // void GemManager::Poll(float ms, ...)

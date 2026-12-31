@@ -102,15 +102,16 @@ It applies from the next song.
   that, more each time until you miss.
 
 All the parts are side by side, each on a road of its own color: drums green, bass red, guitar
-yellow, keys orange. The one you're playing is in the middle, with the pads. The others have their
-part's icon at the near end, and their notes go by at your sides. The roads go three times as far as
-a normal highway, at the same scroll speed, so you can see what's coming before you change. A road
-is dark until its part reaches the limit, then lights up: time to go to another.
+yellow, keys orange. The one you're playing has the pads, and the view leans toward it when you
+change. The others have their part's icon at the near end, and their notes go by at your sides. The
+roads go three times as far as a normal highway, at the same scroll speed, so you can see what's
+coming before you change. A road is dark until its part reaches the limit, then lights up: time to
+go to another.
 
-The ladder above the road has a row for each multiplier, with every part's icon on its own. The ring
-around an icon fills up on the way to the next multiplier. The yellow line is the limit, numbers in
-green are what the next checkpoint would open, and a number in orange is where a part is holding
-the limit back. Under it is your streak.
+The ladder to the left of the roads, where the crowd meter is in other songs, has a row for each
+multiplier, with every part's icon on its own. The ring around an icon fills up on the way to the
+next multiplier. The yellow line is the limit, numbers in green are what the next checkpoint would
+open, and a number in orange is where a part is holding the limit back. Under it is your streak.
 
 To see one highway with only the part you're playing, turn off `blitz_road` (**Blitz side-by-side
 highways**). A panel beside it shows the same as the ladder. It applies from the next song. In VR

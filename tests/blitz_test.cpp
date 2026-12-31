@@ -222,6 +222,9 @@ TEST_CASE("blitz: the parts the song has are side by side, with no gaps") {
     CHECK(run.Place(kGuitar) == 1);
     CHECK(run.Place(kKeys) == 2);
     CHECK(Run(Band(), Every20s()).Place(kKeys) == 3);
+    CHECK(run.Middle(kGuitar) == doctest::Approx(0));
+    CHECK(run.Middle(kKeys) == doctest::Approx(-1));
+    CHECK(Run(Band(), Every20s()).Middle(kDrums) == doctest::Approx(1.5));
 }
 
 TEST_CASE("blitz: the road slides from where it was to the part's") {
@@ -230,6 +233,15 @@ TEST_CASE("blitz: the road slides from where it was to the part's") {
     CHECK(SlideLeft(-2, kSlideMs) == doctest::Approx(0));
     CHECK(SlideLeft(1, 1e9f) == doctest::Approx(0));
     CHECK(SlideLeft(1, -5) == doctest::Approx(1));
+}
+
+TEST_CASE("blitz: the camera stays near the middle of the roads") {
+    // on the middle road it's right over it, and between two it leans to the part's
+    CHECK(CameraAt(0, 0) == doctest::Approx(0));
+    CHECK(CameraAt(0, 1.5f) == doctest::Approx(1.5f * (1 - kFollow)));
+    CHECK(CameraAt(0, -1.5f) == doctest::Approx(-1.5f * (1 - kFollow)));
+    // changing parts starts from where it was: from the first of four to the last
+    CHECK(3 + CameraAt(-3, -1.5f) == doctest::Approx(CameraAt(0, 1.5f)));
 }
 
 TEST_CASE("blitz: the ladder climbs with the parts") {

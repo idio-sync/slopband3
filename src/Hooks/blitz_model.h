@@ -90,6 +90,8 @@ public:
     bool Has(int part) const { return part >= 0 && part < kParts && has_[part]; }
     // where the part's road is, from the left: the parts the song has, side by side
     int Place(int part) const;
+    // how far right of the part's road the middle of them all is, in roads
+    float Middle(int part) const;
     // the next part `steps` along (left negative) that the song has, stopping at the ends
     int Step(int part, int steps) const;
 
@@ -148,6 +150,12 @@ double StarScale(const Charts& charts, const std::vector<float>& stretches, int 
 // part changed to: it starts and stops gently
 constexpr float kSlideMs = 250;
 float SlideLeft(float from, float ms);
+
+// How far right of the played part's road the camera is, in roads: `left` as
+// SlideLeft has it, `middle` as Run::Middle does. It goes only this much of the
+// way from the middle of the roads to the part's, so they all stay in view.
+constexpr float kFollow = 0.3f;
+float CameraAt(float left, float middle);
 
 // The ladder: a row for each multiplier, the parts on the rows of theirs. It
 // starts at the lowest of the parts that count and goes up to the highest any

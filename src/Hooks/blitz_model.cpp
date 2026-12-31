@@ -107,6 +107,10 @@ int Run::Place(int part) const {
     return place;
 }
 
+float Run::Middle(int part) const {
+    return static_cast<float>(Place(kParts) - 1) / 2 - static_cast<float>(Place(part));
+}
+
 int Run::Step(int part, int steps) const {
     for (int p = part, left = steps; left != 0;) {
         p += left > 0 ? 1 : -1;
@@ -240,6 +244,8 @@ float SlideLeft(float from, float ms) {
     const float t = std::clamp(ms / kSlideMs, 0.0f, 1.0f);
     return from * (1 - t * t * (3 - 2 * t));
 }
+
+float CameraAt(float left, float middle) { return middle + (left - middle) * kFollow; }
 
 int Ladder::Row(int level) const { return top - std::clamp(level, bottom, top); }
 

@@ -16,10 +16,13 @@ namespace band3::blitz {
 namespace {
 // where it goes in the game's 1280x720 picture, between the crowd meter and the highway
 constexpr float kLeft = 124, kTop = 268;
-// and the ladder, over the road's far end
-constexpr float kLadderTop = 112;
+// and the ladder, where the crowd meter would be (blitz_road.cpp leaves it out), under
+// the lyrics and left of the roads
+constexpr float kLadderLeft = 28, kLadderTop = 100;
 // from the edge of a window laid out for 4:3, whose crowd meter is that wide
 constexpr float kRelaidLeft = 104;
+// and the ladder's, without the meter
+constexpr float kLadderRelaidLeft = 16;
 // how fast a part climbs it, a second
 constexpr float kClimb = 10;
 // how long a checkpoint and a bonus show, in seconds
@@ -62,8 +65,8 @@ void HudDialog::OnDraw(ImGuiIO& io) {
     // beside it in a wider one
     const bool relaid = aspect::RelaidWindow(static_cast<uint32_t>(io.DisplaySize.x),
                                              static_cast<uint32_t>(io.DisplaySize.y), fill);
-    const ImVec2 at(std::max(picture.x + picture.w / 2 - (gauge::kFrameWidth / 2 - kLeft) * scale,
-                             relaid ? kRelaidLeft * scale : 0.0f),
+    const ImVec2 at(std::max(picture.x + picture.w / 2 - (gauge::kFrameWidth / 2 - (s.road ? kLadderLeft : kLeft)) * scale,
+                             relaid ? (s.road ? kLadderRelaidLeft : kRelaidLeft) * scale : 0.0f),
                     picture.y + picture.h / 2 - (gauge::kFrameHeight / 2 - (s.road ? kLadderTop : kTop)) * scale);
     const HudGlow glow{.checkpoint = Fading(now, checkpoint_at_, kCheckpointShows),
                        .bonus = Fading(now, bonus_at_, kBonusShows)};
