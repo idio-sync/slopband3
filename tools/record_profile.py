@@ -26,9 +26,11 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -124,6 +126,37 @@ def play_twice(exe, name, port):
     return result
 
 
+def unnamed_hash(clang, probe, source):
+    """What clang names the unnamed namespaces of the source at this path by (cmake/profile_names.cmake)"""
+    p = subprocess.run([clang, "-S", "-o", "-", "-Xclang", "-remap-file", "-Xclang", f"{source};{probe}", source],
+                       capture_output=True, text=True)
+    found = re.search(r"\?A0x([0-9A-F]+)@", p.stdout)
+    return found and found[1]
+
+
+def name_sources(text, clang):
+    """The profile's text with each unnamed namespace's source, src/x.cpp, for the hash of its path in this
+    folder, and the hashes no source has: a build in any folder puts its own back"""
+    # as CMake has it, whatever case the drive was typed in
+    repo = REPO[0].upper() + REPO[1:].replace("\\", "/")
+    # those of the files whose functions have such names: x.cpp;?F@?A0x31C4428B@@...
+    files = {f for line in text.split("\n") if "?A0x" in line for f in re.findall(r"([\w.-]+\.\w+);", line)}
+    sources = []
+    for folder, _, names in os.walk(os.path.join(REPO, "src")):
+        sources += [os.path.relpath(os.path.join(folder, n), REPO).replace("\\", "/") for n in names if n in files]
+    with tempfile.TemporaryDirectory() as folder:
+        probe = os.path.join(folder, "unnamed.cpp").replace("\\", "/")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("namespace { __declspec(noinline) void F() { __debugbreak(); } }\nvoid G() { F(); }\n")
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            hashes = pool.map(lambda s: unnamed_hash(clang, probe, f"{repo}/{s}"), sources)
+            by_hash = {h: s for h, s in zip(hashes, sources) if h}
+    unknown = set(re.findall(r"\?A0x([0-9A-F]+)@", text)) - set(by_hash)
+    text = re.sub(r"\?A0x([0-9A-F]+)@",
+                  lambda m: f"?A0x{{{by_hash[m[1]]}}}@" if m[1] in by_hash else m[0], text)
+    return text, sorted(unknown)
+
+
 def merge(profdata):
     missing = [n for n in RUNS if not os.path.exists(raw(n))]
     if missing:
@@ -134,11 +167,14 @@ def merge(profdata):
     subprocess.run([profdata, "merge", "-text", "-sparse", "-o", PROFILE, *inputs], check=True)
     # LF, as Git keeps it: the name of what's compiled with it follows its bytes (cmake/profile.cmake)
     with open(PROFILE, "rb") as f:
-        data = f.read().replace(b"\r\n", b"\n")
+        text = f.read().decode("utf-8").replace("\r\n", "\n")
+    text, unknown = name_sources(text, os.path.join(os.path.dirname(profdata), "clang++"))
     with open(PROFILE, "wb") as f:
-        f.write(data)
+        f.write(text.encode("utf-8"))
+    if unknown:
+        print(f"no source of band3's in this folder for {', '.join(unknown)}: was the band3 that recorded built "
+              "in another? Its functions in unnamed namespaces won't be optimized for the profile")
     # committed: no folder of this computer in it (cmake/profile.cmake's band3_profile_names)
-    text = data.decode("utf-8", errors="replace")
     for folder in (REPO, os.path.expanduser("~")):
         if folder.replace("\\", "/").lower() in text.replace("\\", "/").lower():
             print(f"{PROFILE} names {folder}: don't commit it")

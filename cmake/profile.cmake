@@ -9,6 +9,8 @@
 # The profile is kept as text, which every LLVM version reads; llvm-profdata
 # makes the form this compiler reads from it.
 
+include("${CMAKE_CURRENT_LIST_DIR}/profile_names.cmake")
+
 set(BAND3_PROFILE "${CMAKE_CURRENT_SOURCE_DIR}/profiles/band3.proftext" CACHE STRING
     "The profile to optimize for, off, or record: a band3 that writes one")
 
@@ -36,14 +38,25 @@ elseif(BAND3_PROFILE AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
 
     set(band3_profdata "")
     if(BAND3_LLVM_PROFDATA)
-        # the name follows the contents, so that a new profile recompiles
+        # the name follows the contents, so that a new profile recompiles; and what
+        # its names for this folder are made from (profile_names.cmake)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BAND3_PROFILE}")
         file(SHA256 "${BAND3_PROFILE}" band3_profile_hash)
+        if(WIN32)
+            string(SHA256 band3_profile_hash "${band3_profile_hash} ${CMAKE_CURRENT_SOURCE_DIR} \
+${CMAKE_CXX_COMPILER_VERSION} 1")
+        endif()
         string(SUBSTRING "${band3_profile_hash}" 0 12 band3_profile_hash)
         set(band3_profdata "${CMAKE_CURRENT_BINARY_DIR}/band3-${band3_profile_hash}.profdata")
         if(NOT EXISTS "${band3_profdata}")
+            set(band3_profile_here "${BAND3_PROFILE}")
+            if(WIN32)
+                set(band3_profile_here "${CMAKE_CURRENT_BINARY_DIR}/band3.proftext")
+                band3_profile_for_folder("${BAND3_PROFILE}" "${band3_profile_here}"
+                    "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles")
+            endif()
             execute_process(
-                COMMAND "${BAND3_LLVM_PROFDATA}" merge -o "${band3_profdata}" "${BAND3_PROFILE}"
+                COMMAND "${BAND3_LLVM_PROFDATA}" merge -o "${band3_profdata}" "${band3_profile_here}"
                 RESULT_VARIABLE band3_profdata_result ERROR_VARIABLE band3_profdata_error)
             if(NOT band3_profdata_result EQUAL 0)
                 file(REMOVE "${band3_profdata}")

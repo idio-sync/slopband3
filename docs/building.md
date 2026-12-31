@@ -275,10 +275,19 @@ the recording is compiled as without a profile, so an old one does no harm. It n
 compiler's own `llvm-profdata`, which LLVM's Windows installer brings; without it, configure
 warns and builds without the profile. `-DBAND3_PROFILE=off` does without it too.
 
-Record again when much of the recompiled code has changed (a new SDK, new codegen options):
+On Windows, build with the LLVM it was recorded with, 23.1.2, to get all of it: clang 22 names
+and counts some of band3's own functions differently, and compiles those as without a profile.
+Clang also names what's in an unnamed namespace by its source's full path there, so the profile
+has the source instead, and configure puts in the names for your folder
+(`cmake/profile_names.cmake`), and names any source it found none for. Linux's names differ
+altogether: only the recompiled game's functions are optimized for the profile there.
+
+Record again when much of the recompiled code has changed (a new SDK, new codegen options), or
+much of the renderer (`src/Render`):
 configure as usual with `-B out/build/record -DBAND3_PROFILE=record`, build, then play it with
 `python tools/record_profile.py out/build/record/band3.exe` (Windows, about 25 minutes, with
-nothing else running) and commit the new `profiles/band3.proftext`.
+nothing else running) and commit the new `profiles/band3.proftext`. Recorded with another LLVM,
+it needs `LLVM_VERSION` in `.github/workflows` to follow.
 
 ## Profiling
 
