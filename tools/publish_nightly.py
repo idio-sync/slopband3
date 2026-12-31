@@ -50,14 +50,14 @@ EXPERIMENTAL = ("android-arm64-release",)
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
-NOTES = ("A nightly build of main, one zip per platform, all from the commit this release's "
-         "tag points at (each zip's name has it). Older nightlies are kept below, the last "
-         f"{KEEP}. No game files: see README.txt in the zip.")
+NOTES = (
+    "Nightly build from `main`. Download the zip for your platform (`win-amd64-release` for "
+    "Windows, `linux-amd64-release` for Linux). No game files are included; see `README.txt` "
+    f"inside the zip to get started. The last {KEEP} nightlies stay available below if you need "
+    "to roll back."
+)
 # in every release's notes, as these zips can come after it's out
-UNTESTED_NOTE = ("**Untested:** a " + ", ".join(f"`{b}`" for b in UNTESTED[:-1])
-                 + f" or `{UNTESTED[-1]}` zip here compiled, but nobody has run it yet; expect "
-                 "problems. They're added as they finish building, so they can come later than "
-                 "the others, or not at all.")
+UNTESTED_LIST = ", ".join(f"`{b}`" for b in UNTESTED)
 # commits listed in the notes; past this, "...and N more" and the compare link
 CHANGES_MAX = 50
 
@@ -191,7 +191,7 @@ def changes(gh, full, tag):
         return ""
     since = prev["tag_name"]
     head = f"### Changes since {since}\n\n"
-    link = (f"[All changes: {since}...{full[:7]}]"
+    link = (f"[Compare {since}...{full[:7]}]"
             f"(https://github.com/{gh.repo}/compare/{since}...{full})\n\n")
     old = tag_commit(gh, since)
     # needs the history between them (fetch-depth: 0 on Actions)
@@ -200,25 +200,30 @@ def changes(gh, full, tag):
             raise subprocess.CalledProcessError(1, "tag")
         git("merge-base", "--is-ancestor", old, full)
     except subprocess.CalledProcessError:
-        return f"{head}This commit doesn't follow {since}, so there's no list.\n\n{link}"
+        return (f"{head}Couldn't generate a commit list because this build isn't a direct "
+                f"descendant of {since}.\n\n{link}")
     lines = git("log", "--no-merges", "--format=- %s (%h)", f"{old}..{full}").splitlines()
     if not lines:
-        return f"{head}No commits since {since}.\n\n"
+        return f"{head}No new commits since {since}.\n\n"
     if len(lines) > CHANGES_MAX:
         lines = lines[:CHANGES_MAX] + [f"- ...and {len(lines) - CHANGES_MAX} more"]
     return head + "\n".join(lines) + "\n\n" + link
 
 
-def experimental_note(gh, full):
-    """The notes' word on the Android app, in every release's, as it can come after it's out."""
-    return (f"**Experimental:** the `{EXPERIMENTAL[0]}` zip, also added when it's built, holds an "
-            "Android app, played by tapping the notes. Nobody has reported playing it on a phone "
-            "yet; expect problems. It needs Android 14 on a 64-bit ARM phone or tablet: "
-            f"[how to install it](https://github.com/{gh.repo}/blob/{full}/docs/android.md).")
+def extra_builds_note(gh, full):
+    """Note on untested/experimental builds, included on every release since they upload later."""
+    return (
+        "**Untested & experimental builds** *(uploaded as they finish, so they may appear later "
+        "or not at all)*:\n"
+        f"- **ARM & macOS** ({UNTESTED_LIST}): compiled, but untested on hardware; expect bugs.\n"
+        f"- **Android** (`{EXPERIMENTAL[0]}`): tap-to-play app for 64-bit ARM devices running "
+        "Android 14+. Untested on a real phone so far "
+        f"([install guide](https://github.com/{gh.repo}/blob/{full}/docs/android.md))."
+    )
 
 
 def notes(gh, full, tag):
-    return (f"{NOTES}\n\n{UNTESTED_NOTE}\n\n{experimental_note(gh, full)}\n\n"
+    return (f"{NOTES}\n\n{extra_builds_note(gh, full)}\n\n"
             f"{changes(gh, full, tag)}Built from {full}.")
 
 

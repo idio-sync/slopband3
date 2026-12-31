@@ -221,76 +221,78 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
         what = ("Apple Silicon Macs" if mac else "Windows on ARM"
                 if windows else "64-bit ARM Linux")
         lines += [
-            f"UNTESTED: a build for {what}. It compiles, but nobody has run it yet, so",
-            "expect it not to start or to misbehave. Reports of what happens, with the",
-            "log, are welcome.",
+            f"UNTESTED: This build is for {what}. It compiles, but hasn't been",
+            "tested on hardware yet, so expect bugs or crashes. Bug reports with the",
+            "log are welcome.",
             "",
         ]
     if older_cpus:
         lines += [
-            "An unsupported build for processors without AVX2. It needs SSE4.2: an Intel",
-            "Core i3, i5 or i7 (2008) or newer, or an AMD Bulldozer (2011), Jaguar or",
-            "Ryzen or newer. It takes about 5-10% more CPU time than the regular build,",
-            "so on a processor with AVX2, use the regular one.",
+            "Unsupported build for CPUs without AVX2. Requires SSE4.2 (Intel Core",
+            "i3/i5/i7 from 2008+, or AMD Bulldozer/Jaguar/Ryzen from 2011+). Uses",
+            "about 5-10% more CPU than the standard build -- if your CPU supports",
+            "AVX2, use that instead.",
             "",
         ]
-    lines += ["Before the first start:"]
+    lines += ["Before you start:"]
     if not older_cpus and not arm:
         lines += [
-            "- band3 needs a processor with AVX2: an Intel Core from 2013 (4th generation)",
-            "  or newer, or an AMD Ryzen or a 2015 or newer AMD. Intel Pentiums and Celerons",
-            "  from before about 2020 lack it; band3 says so on one of those.",
+            "- Requires an AVX2 CPU: Intel Core 4th gen (2013) or newer, AMD Ryzen,",
+            "  or 2015+ AMD. Older Intel Pentium and Celeron CPUs lack AVX2; band3",
+            "  will tell you on startup if yours isn't supported.",
         ]
     if windows:
         redist = "arm64" if arm else "x64"
         lines += [
-            f"- Install the Microsoft Visual C++ Redistributable ({redist}), a recent one:",
+            f"- Install the latest Microsoft Visual C++ Redistributable ({redist}):",
             f"  {VC_REDIST_URL.format(redist)}",
         ]
         if arm:
             lines += [
-                "- This build has no Xbox One instruments, MilkDrop visualizer or Content",
-                "  Import (so no Clone Hero songs), and plays only the music videos Windows",
-                "  itself can.",
+                "- Not included in this ARM build: Xbox One instruments, MilkDrop",
+                "  visualizers, and Content Import (including Clone Hero songs). Only",
+                "  music videos Windows natively decodes will play.",
             ]
     elif mac:
         lines += [
-            "- band3 needs macOS 13.3 (Ventura) or newer, on an Apple Silicon Mac.",
-            "- band3 isn't signed by a registered developer, so macOS refuses a downloaded",
-            "  copy (\"damaged\" or \"can't be opened\"). Clear the download mark first, in",
-            "  Terminal, from the folder holding the band3 folder:",
-            "  xattr -dr com.apple.quarantine band3",
-            "  then start it there with ./band3/band3.",
-            "- For music videos, install FFmpeg (brew install ffmpeg); the log says which",
-            "  library band3 looks for if it's missing.",
+            "- Requires macOS 13.3 (Ventura) or newer on Apple Silicon.",
+            "- Because band3 isn't notarized, macOS blocks downloaded copies as",
+            "  \"damaged\" or \"can't be opened.\" Clear the quarantine flag in Terminal",
+            "  from the folder containing band3/, then launch it:",
+            "    xattr -dr com.apple.quarantine band3",
+            "    ./band3/band3",
+            "- For music videos, install FFmpeg (brew install ffmpeg). If a library",
+            "  is missing, the log says which one band3 is looking for.",
         ]
     elif not own_ffmpeg:
         lines += [
-            "- For music videos, install your distribution's FFmpeg libraries (the",
-            "  ffmpeg package); the log says which one band3 looks for if it's missing.",
+            "- For music videos, install FFmpeg from your distro's package manager.",
+            "  If a library is missing, the log says which one band3 is looking for.",
         ]
     lines += [
-        "- Bring your own Rock Band 3 (Xbox 360): an .iso or a Games on Demand copy,",
-        "  played as it is, or a folder you've extracted it to. The launcher, which",
-        "  opens on the first start, asks for it, then for the version to play:",
-        "  Title Update 5, which it can download, or Rock Band 3 Deluxe, which you",
-        "  download yourself. No game files are included.",
-        "- This project isn't affiliated with MiloHax, who make Rock Band 3 Deluxe.",
-        "  Please don't go to them for help with it here.",
+        "- Bring your own Xbox 360 copy of Rock Band 3: an .iso, a Games on Demand",
+        "  copy (played as-is), or an extracted folder. No game files are included.",
+        "  The launcher opens on first run to walk you through picking your copy",
+        "  and version (Title Update 5, which it can download, or Rock Band 3",
+        "  Deluxe, which you download yourself).",
+        "- This project isn't affiliated with MiloHax (the creators of Rock Band 3",
+        "  Deluxe). Please don't go to them for support with band3.",
         "",
-        "Settings: the launcher, which "
-        + ("holding Shift as band3 starts brings back" if windows
-           else "starting band3 with --launcher brings back")
-        + ", and Escape > Settings in game.",
-        "settings-reference.md lists every setting, its default and what it does.",
+        "Settings: Open Settings in the launcher or press Escape in game. To bring",
+        "the launcher back later, "
+        + ("hold Shift while starting band3." if windows
+           else "start band3 with --launcher."),
+        "See settings-reference.md for every setting, its default, and what it does.",
         "",
-        "If band3 crashes, the next start says so. The logs folder beside band3 has",
-        "the log and the crash report (crash-*.txt"
-        + (", and a crash-*.dmp beside it" if windows else "")
-        + "): include them when you report the problem.",
+        "Crashes & bug reports: If band3 crashes, it will offer to report it on the",
+        "next start. Logs and crash reports (crash-*.txt"
+        + (", crash-*.dmp" if windows else "")
+        + ") are saved in",
+        "the logs/ folder next to band3 -- include them if you file a report",
+        "manually.",
         "",
-        f"Source: {source_url()}/tree/{full_commit} (GPLv2, see LICENSE.md).",
-        "licenses/ holds the licenses of the libraries band3 is built with.",
+        f"Source: {source_url()}/tree/{full_commit} (GPLv2; see LICENSE.md).",
+        "Third-party library licenses are in licenses/.",
         "",
     ]
     return "\n".join(lines)
@@ -301,31 +303,33 @@ def android_readme(commit, full_commit, dirty):
         f"slopband3 {commit}{' (with uncommitted changes)' if dirty else ''}: "
         "Rock Band 3, recompiled for Android.",
         "",
-        "EXPERIMENTAL: it compiles, but nobody has reported playing it on a phone yet, so",
-        "expect it not to start or to misbehave. Reports of what happens, with the log,",
-        "are welcome.",
+        "EXPERIMENTAL: This build compiles, but hasn't been confirmed running on a",
+        "phone yet, so expect bugs or crashes. Bug reports with the log are",
+        "welcome.",
         "",
-        "It needs a 64-bit ARM phone or tablet with Android 14 or newer.",
+        "Requires a 64-bit ARM phone or tablet running Android 14 or newer.",
         "",
-        "- Open slopband3.apk on the phone to install it. Android asks first whether to",
-        "  allow apps from outside its store.",
-        "- Start it once and close it, then connect the phone to a computer and copy your",
-        "  own Rock Band 3 (Xbox 360) .iso, and Rock Band 3 Deluxe's zip or Title Update",
-        "  5, into this folder on it. No game files are included.",
-        "  Android/data/io.github.idio_sync.slopband3/files/band3",
-        "- In a song, tap the notes where they reach the bottom of the highway. There's no",
-        "  strumming.",
+        "Getting started:",
+        "- Open slopband3.apk on your device to install it (allow installs from",
+        "  unknown sources when Android prompts).",
+        "- Launch the app once and close it, then connect your device to a computer",
+        "  and copy your Xbox 360 Rock Band 3 .iso -- plus Rock Band 3 Deluxe's zip",
+        "  or Title Update 5 -- into this folder (no game files are included):",
+        "    Android/data/io.github.idio_sync.slopband3/files/band3",
+        "- In a song, tap notes as they reach the bottom of the highway (no",
+        "  strumming).",
         "",
-        "Your save is in that folder too, and uninstalling the app deletes it. A newer",
-        "build installs over this one. If Android refuses because the signature doesn't",
-        "match, copy the folder to a computer before you uninstall this one.",
+        "Saves & updates: Your save is stored in that same folder, and uninstalling",
+        "the app deletes it. Newer builds install over older ones; if Android",
+        "rejects an update due to a signature mismatch, back up that folder to a",
+        "computer before uninstalling.",
         "",
-        "This project isn't affiliated with MiloHax, who make Rock Band 3 Deluxe. Please",
-        "don't go to them for help with it here.",
+        "This project isn't affiliated with MiloHax (the creators of Rock Band 3",
+        "Deluxe). Please don't go to them for support with band3.",
         "",
-        f"More about it: {source_url()}/blob/{full_commit}/docs/android.md",
-        f"Source: {source_url()}/tree/{full_commit} (GPLv2, see LICENSE.md).",
-        "licenses/ holds the licenses of the libraries band3 is built with.",
+        f"Guide: {source_url()}/blob/{full_commit}/docs/android.md",
+        f"Source: {source_url()}/tree/{full_commit} (GPLv2; see LICENSE.md).",
+        "Third-party library licenses are in licenses/.",
         "",
     ])
 
