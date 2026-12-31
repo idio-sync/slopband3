@@ -7,9 +7,7 @@
 #
 # Untested builds (the untested job) go on the same release when they build,
 # called untested there and in their README, and never hold it back: 64-bit
-# ARM Linux, cross-compiled on the x64 runner, every run; Apple Silicon macOS
-# only when a run asks for it (Run workflow > macOS), as macOS runners' minutes
-# count ten times.
+# ARM Linux, cross-compiled on the x64 runner, and Apple Silicon macOS.
 #
 # It runs at 9 pm New York time: GitHub's schedules are UTC, so there's one
 # for each of EDT and EST, and the one that isn't 9 pm then skips. A scheduled
@@ -36,10 +34,6 @@ on:
       commit:
         description: Commit to build (empty for the branch's head)
         required: false
-      mac:
-        description: Also build the untested macOS zip (macOS minutes count 10x)
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -64,7 +58,6 @@ jobs:
     outputs:
       commit: ${{ steps.decide.outputs.commit }}
       build: ${{ steps.decide.outputs.build }}
-      untested: ${{ steps.decide.outputs.untested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,15 +68,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SCHEDULE: ${{ github.event.schedule }}
-          MAC: ${{ inputs.mac }}
         run: |
-          # the untested job's matrix: host_sdk is the SDK whose rexglue runs
-          # codegen when the target's can't run on the runner
-          untested='{"include":[{"os":"ubuntu-24.04","sdk":"linux-arm64","host_sdk":"linux-amd64","preset":"linux-arm64-release"}'
-          if [ "$MAC" = true ]; then
-            untested+=',{"os":"macos-15","sdk":"mac-arm64","host_sdk":"","preset":"mac-arm64-release"}'
-          fi
-          echo "untested=$untested]}" >> "$GITHUB_OUTPUT"
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           build=true
@@ -273,7 +258,19 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.untested) }}
+      matrix:
+        # host_sdk is the SDK whose rexglue runs codegen when the target's
+        # can't run on the runner
+        include:
+          - os: ubuntu-24.04
+            sdk: linux-arm64
+            host_sdk: linux-amd64
+            preset: linux-arm64-release
+          # Xcode 26's clang, the one the SDK's release is built with
+          - os: macos-26
+            sdk: mac-arm64
+            host_sdk: ""
+            preset: mac-arm64-release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     defaults:
