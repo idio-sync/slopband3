@@ -41,7 +41,7 @@ WORKFLOW = "nightly.yml"
 # package.py's build folders, one zip each on the release
 BUILDS = ("linux-amd64-release", "win-amd64-release")
 # builds a release takes when they built but never waits for, and calls untested
-UNTESTED = ("linux-arm64-release", "mac-arm64-release")
+UNTESTED = ("linux-arm64-release", "win-arm64-release", "mac-arm64-release")
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
@@ -190,7 +190,8 @@ def untested_note(builds):
     names = [b for b in UNTESTED if b in builds]
     if not names:
         return ""
-    zips = " and ".join(f"`{b}`" for b in names)
+    quoted = [f"`{b}`" for b in names]
+    zips = " and ".join([", ".join(quoted[:-1]), quoted[-1]] if len(quoted) > 1 else quoted)
     several = len(names) > 1
     return (f"**Untested:** the {zips} zip{'s' if several else ''} compiled, but nobody has "
             f"run {'them' if several else 'it'} yet; expect problems.\n\n")

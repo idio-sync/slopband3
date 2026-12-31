@@ -52,7 +52,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_BUILD = os.path.join("out", "build", "win-amd64-release")
 OUT = os.path.join(REPO, "out", "package")
 FALLBACK_URL = "https://github.com/idio-sync/slopband3"
-VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.{}.exe"
 
 
 def git(*args):
@@ -208,7 +208,8 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
         "",
     ]
     if arm or mac:
-        what = "Apple Silicon Macs" if mac else "64-bit ARM Linux"
+        what = ("Apple Silicon Macs" if mac else "Windows on ARM"
+                if windows else "64-bit ARM Linux")
         lines += [
             f"UNTESTED: a build for {what}. It compiles, but nobody has run it yet, so",
             "expect it not to start or to misbehave. Reports of what happens, with the",
@@ -231,10 +232,17 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
             "  from before about 2020 lack it; band3 says so on one of those.",
         ]
     if windows:
+        redist = "arm64" if arm else "x64"
         lines += [
-            "- Install the Microsoft Visual C++ Redistributable (x64), a recent one:",
-            f"  {VC_REDIST_URL}",
+            f"- Install the Microsoft Visual C++ Redistributable ({redist}), a recent one:",
+            f"  {VC_REDIST_URL.format(redist)}",
         ]
+        if arm:
+            lines += [
+                "- This build has no Xbox One instruments, MilkDrop visualizer or Content",
+                "  Import (so no Clone Hero songs), and plays only the music videos Windows",
+                "  itself can.",
+            ]
     elif mac:
         lines += [
             "- band3 needs macOS 13.3 (Ventura) or newer, on an Apple Silicon Mac.",

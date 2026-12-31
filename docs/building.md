@@ -73,9 +73,9 @@ ninja -C out/build/linux-amd64-release
 PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
 [Instruments](instruments.md#playstation-and-wii-instruments-experimental).
 
-## 64-bit ARM Linux and macOS (untested)
+## 64-bit ARM Linux and Windows, and macOS (untested)
 
-These build but haven't been run yet. The nightly makes both, the macOS one only when a
+These build but haven't been run yet. The nightly makes all three, the macOS one only when a
 run asks for it, and calls them untested.
 
 64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
@@ -98,6 +98,24 @@ system's FFmpeg at run time, not band3's x86-64 one.
 
 The sysroot has GCC 13's C++ library, the one the SDK is built with; the SDK refuses any
 other.
+
+64-bit ARM Windows builds on an ARM Windows PC. rexglue releases no `win-arm64` SDK, and
+v0.16.1's source needs `rexglue-win-arm64.patch` to compile for it, so build the SDK first,
+from an ARM64 developer prompt with clang 22, CMake and Ninja (in Git Bash, from band3's
+folder):
+
+```
+git -c core.autocrlf=false clone --branch v0.16.1 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git ../rexglue-sdk
+git -C ../rexglue-sdk apply "$PWD/rexglue-win-arm64.patch"
+cmake -S ../rexglue-sdk --preset win-arm64 -DREXGLUE_BUILD_TESTS=OFF
+cmake --build ../rexglue-sdk/out/build/win-arm64 --config Release --target install
+```
+
+Put `../rexglue-sdk/out/install/win-arm64` at `.rexglue-sdk`, then build as on
+[Windows](#windows) with the `win-arm64-release` preset. `deps/` has no ARM FFmpeg or
+projectM, GameInput's package has no ARM library, and Content Import's Python is x86-64's, so
+this build plays only the music videos Media Foundation can and goes without the MilkDrop
+visualizer, Xbox One instruments and Content Import.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
