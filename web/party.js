@@ -255,13 +255,16 @@ async function loadSongs() {
 function plain(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.,!?()"-]/g, " ").replace(/\s+/g, " ");
 }
+// 1980 for 1984; 0 for a song without a year
+const decadeOf = (song) => song.year > 1900 ? song.year - song.year % 10 : 0;
 const sortKey = (title) => title.replace(/^(the|a|an) /i, "");
 
-// the search box, the filters and the songs, in `root`; `pick` gets the one pressed
+// the search box, the filters and the songs, in `root`; `pick` gets the one
+// pressed, or a surprise and what finds another
 function songSearch(root, pick) {
   const search = el("input", "grow");
   search.type = "search";
-  search.placeholder = "Search songs or artists";
+  search.placeholder = "Song or artist";
   search.setAttribute("aria-label", "Search songs or artists");
   search.autocomplete = "off";
   const part = el("select");
@@ -271,6 +274,22 @@ function songSearch(root, pick) {
   hardest.setAttribute("aria-label", "Maximum difficulty");
   hardest.append(new Option("Any difficulty", ""));
   TIERS.forEach((name, i) => { if (i < 6) hardest.append(new Option("Up to " + name.toLowerCase(), i)); });
+  const genre = el("select");
+  genre.setAttribute("aria-label", "Genre");
+  const decade = el("select");
+  decade.setAttribute("aria-label", "Decade");
+  const surprise = button("Surprise me", "plain", () => {
+    const all = found();
+    // not one that's been asked for, while there are others
+    const asked = new Set([...state.queue, ...state.history].map((e) => e.song));
+    if (state.current) asked.add(state.current.song);
+    const fresh = all.filter((s) => !asked.has(s.id) && s !== surprised);
+    const from = fresh.length ? fresh : all;
+    if (!from.length) return toast(songs.length ? "No songs match. Try fewer filters." : "The songs are still loading.");
+    surprised = from[Math.floor(Math.random() * from.length)];
+    pick(surprised, surprise.onclick);
+  });
+  let surprised = null;
   const sort = el("select");
   sort.setAttribute("aria-label", "Sort by");
   sort.append(new Option("By title", "title"), new Option("By artist", "artist"), new Option("Newest first", "year"));
@@ -281,25 +300,32 @@ function songSearch(root, pick) {
   let limit = 60;
 
   const row = el("div", "row"), row2 = el("div", "row"), row3 = el("div", "row found");
-  row.append(search);
+  const row4 = el("div", "row");
+  row.append(search, surprise);
   row2.append(part, hardest);
+  row4.append(genre, decade);
   row3.append(count, sort);
-  root.replaceChildren(row, row2, row3, list, more);
+  root.replaceChildren(row, row2, row4, row3, list, more);
 
-  function draw() {
+  function found() {
     const words = plain(search.value).split(" ").filter(Boolean);
     const cap = hardest.value === "" ? 6 : Number(hardest.value);
     const at = PARTS.indexOf(part.value);
-    hardest.disabled = at < 0;
-    const found = songs.filter((s) => words.every((w) => s.find.includes(w)) &&
-                                      (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)));
-    if (sort.value === "artist") found.sort((a, b) => sortKey(a.artist).localeCompare(sortKey(b.artist)));
-    if (sort.value === "year") found.sort((a, b) => b.year - a.year);
+    return songs.filter((s) => words.every((w) => s.find.includes(w)) &&
+                               (at < 0 || (s.tiers[at] >= 0 && s.tiers[at] <= cap)) &&
+                               (!genre.value || s.genre === genre.value) &&
+                               (!decade.value || decadeOf(s) === Number(decade.value)));
+  }
+  function draw() {
+    hardest.disabled = !part.value;
+    const all = found();
+    if (sort.value === "artist") all.sort((a, b) => sortKey(a.artist).localeCompare(sortKey(b.artist)));
+    if (sort.value === "year") all.sort((a, b) => b.year - a.year);
     const queued = new Set(state ? state.queue.map((e) => e.song) : []);
     const played = new Set(state ? state.history.map((e) => e.song) : []);
     count.textContent = !songs.length ? "Loading songs…" :
-        found.length + (found.length === 1 ? " song" : " songs");
-    list.replaceChildren(...found.slice(0, limit).map((s) => {
+        all.length + (all.length === 1 ? " song" : " songs");
+    list.replaceChildren(...all.slice(0, limit).map((s) => {
       const li = el("li");
       const b = button("", "song pick", () => pick(s));
       const i = info(s.title, s.artist);
@@ -308,7 +334,7 @@ function songSearch(root, pick) {
       li.append(b);
       return li;
     }));
-    more.hidden = found.length <= limit;
+    more.hidden = all.length <= limit;
   }
   function parts() {
     const had = part.value;
@@ -316,9 +342,20 @@ function songSearch(root, pick) {
     part.replaceChildren(new Option("Any part", ""), ...there.map((p) => new Option("With " + p, p)));
     part.value = there.includes(had) ? had : "";
   }
+  // the genres and decades there are songs of, keeping the ones chosen
+  function kinds() {
+    const fill = (select, any, options) => {
+      const had = select.value;
+      select.replaceChildren(new Option(any, ""), ...options.map(([text, value]) => new Option(text, value)));
+      select.value = options.some(([, value]) => String(value) === had) ? had : "";
+    };
+    fill(genre, "Any genre", [...new Set(songs.map((s) => s.genre).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((g) => [g, g]));
+    fill(decade, "Any decade", [...new Set(songs.map(decadeOf).filter(Boolean))].sort((a, b) => b - a).map((d) => [d + "s", d]));
+  }
+  let kindsOf = -1;
   let drawn = "";
   search.oninput = () => { limit = 60; draw(); };
-  for (const s of [part, hardest, sort]) s.onchange = () => { limit = 60; draw(); };
+  for (const s of [part, hardest, genre, decade, sort]) s.onchange = () => { limit = 60; draw(); };
   return {
     // when the songs, the rules or the queue have changed
     update() {
@@ -326,6 +363,8 @@ function songSearch(root, pick) {
       if (now === drawn) return;
       drawn = now;
       parts();
+      if (kindsOf !== songsVersion) kinds();
+      kindsOf = songsVersion;
       draw();
     },
     search,

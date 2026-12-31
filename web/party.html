@@ -381,9 +381,11 @@ function drawUp() {
 
 // ---- asking for a song
 
-function songSheet(song) {
+// `another`: for one it picked itself, what picks another
+function songSheet(song, another) {
   const there = state.queue.find((e) => e.song === song.id);
   sheet((d, close) => {
+    const again = another ? [button("Pick another", "plain", () => { close(); another(); })] : [];
     d.append(el("h2", "", song.title), el("p", "muted", [song.artist, song.genre, song.year || "", time(song.length * 1000)].filter(Boolean).join(" · ")));
     const actions = el("div", "actions");
     if (there) {
@@ -393,7 +395,7 @@ function songSheet(song) {
         show("queue");
         const row = $("entry-" + there.id);
         if (row) row.scrollIntoView({block: "center"});
-      }), button("Close", "plain", close));
+      }), ...again, button("Close", "plain", close));
     } else {
       const chosen = new Set();
       d.append(el("h3", "", "What will you play? (optional)"), partPicker(song.tiers, chosen, state.rules.parts, () => drawLevels()));
@@ -414,7 +416,7 @@ function songSheet(song) {
       });
       add.disabled = !state.rules.open;
       if (!state.rules.open) d.append(el("p", "muted", "The host has closed the queue."));
-      actions.append(add, button("Cancel", "plain", close));
+      actions.append(add, ...again, button("Cancel", "plain", close));
     }
     d.append(actions);
   });

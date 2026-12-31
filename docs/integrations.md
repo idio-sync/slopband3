@@ -317,6 +317,10 @@ spread out as others ask. A guest signed up for the same instrument on several s
 later ones to someone with fewer. Their own requests, the next song and your choices are never
 taken. Each guest can have three songs waiting. All of it can be changed on the host page.
 
+**Finding a song.** Guests search by title or artist, and narrow the list by instrument, how hard its part is,
+genre and decade. **Surprise me** picks one at random from what's left, leaving out songs already
+queued or played while there are others.
+
 **The host page** starts the next song (it leaves the results or the main menu, finds the song
 and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
 songs, puts anyone on any instrument, adds people without a phone and blocks guests. A blocked
