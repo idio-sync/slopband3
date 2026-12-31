@@ -48,6 +48,12 @@ that, from the launcher or during a song's pause, at once:
 
 Test Controllers shows the buttons themselves, not what they fret.
 
+## Playing on a touch screen
+
+With `touch_controls` on (**Touch controls** in Settings > Controllers), tap notes where they reach
+the bottom of the highway to play guitar, bass, drums or five-lane keys as player 1. It's made for
+the Android version and works on a PC's touch screen too: [Touch controls](android.md#touch-controls).
+
 ## Instrument Lab
 
 Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrument

@@ -7,7 +7,7 @@
 option(BAND3_REQUIRE_PIPEWIRE "Fail on Linux when PipeWire's headers aren't found" OFF)
 
 function(band3_setup_pipewire target)
-    if(NOT UNIX OR APPLE)
+    if(NOT UNIX OR APPLE OR ANDROID)
         return()
     endif()
     find_package(PkgConfig QUIET)

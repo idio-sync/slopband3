@@ -13,8 +13,9 @@ find_package(rexglue 0.16.1 REQUIRED CONFIG)
 # Cross-compiling (cmake/toolchains/), the target SDK's rexglue can't run here:
 # codegen runs the host's, whose C++ output is the same for every target.
 # BAND3_HOST_REXGLUE names it; by default it's the host SDK in .rexglue-sdk.
-# Before rexglue_project, which sets up codegen with it.
-if(CMAKE_CROSSCOMPILING AND TARGET rex::rexglue)
+# Before rexglue_project, which sets up codegen with it. rexglue's Android
+# package brings the build machine's own (host/bin), so it needs none of this.
+if(CMAKE_CROSSCOMPILING AND NOT ANDROID AND TARGET rex::rexglue)
     if(NOT BAND3_HOST_REXGLUE)
         find_program(BAND3_HOST_REXGLUE rexglue
             PATHS "${CMAKE_CURRENT_SOURCE_DIR}/.rexglue-sdk/bin" NO_DEFAULT_PATH)
@@ -64,6 +65,9 @@ endif()
 
 if(WIN32)
     add_executable(band3 WIN32 ${BAND3_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/band3.rc)
+elseif(ANDROID)
+    # an Android app loads its program as a library (docs/android.md)
+    add_library(band3 SHARED ${BAND3_SOURCES})
 else()
     add_executable(band3 ${BAND3_SOURCES})
 endif()
@@ -165,7 +169,11 @@ endif()
 if(UNIX AND NOT APPLE)
     # only the SDK's overrides and C++ names exported: not the guest functions
     # named as a C library's (cmake/linux_exports.map)
-    set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)
+    if(ANDROID)
+        set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_exports.map)
+    else()
+        set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)
+    endif()
     target_link_options(band3 PRIVATE "LINKER:--version-script=${BAND3_EXPORTS}")
     set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS ${BAND3_EXPORTS})
 endif()
@@ -217,6 +225,14 @@ endif()
 # shared with the CI compile check (tools/compile_check)
 include(cmake/band3_compile_setup.cmake)
 band3_setup_compile(band3 ${CMAKE_CURRENT_SOURCE_DIR})
+
+# the app itself: out/build/<preset>/band3_android/band3_android.apk
+if(ANDROID)
+    rexglue_add_android_apk(band3_android
+        TARGET band3
+        PACKAGE io.github.idio_sync.slopband3
+        LABEL "slopband3")
+endif()
 
 # tests of band3 code that needs the SDK (tests/sdk), built only on request
 set(BAND3_ROOT ${CMAKE_CURRENT_SOURCE_DIR})

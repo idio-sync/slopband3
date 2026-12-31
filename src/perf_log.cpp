@@ -3,6 +3,7 @@
 #include "src/Hooks/frame_pacing.h"
 #include "src/Render/native_view.h"
 #include "src/Render/scene_capture.h"
+#include "src/app_folder.h"
 #include "src/build_tag.h"
 #include "src/settings.h"
 
@@ -352,7 +353,10 @@ class Logger {
         namespace fs = std::filesystem;
         std::error_code ec;
         fs::path exe;
-#ifdef __linux__
+#ifdef __ANDROID__
+        // the process's own is Android's, not band3
+        exe = AppFolder() / "band3";
+#elif defined(__linux__)
         exe = fs::read_symlink("/proc/self/exe", ec);
 #endif
         const fs::path folder = (exe.empty() ? fs::current_path(ec) : exe.parent_path()) / "logs";

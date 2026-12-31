@@ -17,6 +17,29 @@ builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightl
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
 right away.
 
+A few more builds go on the release when they succeed and never hold it back: 64-bit ARM
+Linux and, when a run asks for it, macOS, called untested, and the
+[Android app](../android.md), called experimental. The first Android build after a new SDK or
+NDK version takes longer, as it builds rexglue's SDK from source and caches it.
+
+### The Android app's signing key
+
+Android installs an update only over an app signed with the same key, and uninstalling the app
+to get past that deletes the player's save. So every nightly has to be signed with one key, from
+the repository's `ANDROID_KEYSTORE` Actions secret. Without it each build makes up its own, and
+the run says so in a warning. To make the key, once:
+
+```
+keytool -genkeypair -keystore slopband3.keystore -storetype PKCS12 -storepass android \
+  -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=slopband3"
+base64 -w0 slopband3.keystore
+```
+
+The password and alias have to be those, as rexglue signs with them; what's secret is the file.
+Save what the last command prints as `ANDROID_KEYSTORE` in Settings › Secrets and variables ›
+Actions, and keep the file somewhere safe: a lost key can't be made again.
+
 ## The update check
 
 The nightlies check for newer ones (the `update_check` setting, which the launcher asks

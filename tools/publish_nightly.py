@@ -42,6 +42,8 @@ WORKFLOW = "nightly.yml"
 BUILDS = ("linux-amd64-release", "win-amd64-release")
 # builds a release takes when they built but never waits for, and calls untested
 UNTESTED = ("linux-arm64-release", "mac-arm64-release")
+# the same, called experimental: Android's app, which plays unlike the rest
+EXPERIMENTAL = ("android-arm64-release",)
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
@@ -196,8 +198,18 @@ def untested_note(builds):
             f"run {'them' if several else 'it'} yet; expect problems.\n\n")
 
 
+def experimental_note(gh, full, builds):
+    """The notes' word on the Android app, when it's among builds, or ""."""
+    if not any(b in builds for b in EXPERIMENTAL):
+        return ""
+    return (f"**Experimental:** the `{EXPERIMENTAL[0]}` zip holds an Android app, played by "
+            "tapping the notes. Nobody has reported playing it on a phone yet; expect problems. It needs "
+            "Android 14 on a 64-bit ARM phone or tablet: "
+            f"[how to install it](https://github.com/{gh.repo}/blob/{full}/docs/android.md).\n\n")
+
+
 def notes(gh, full, tag, builds=()):
-    return f"{NOTES}\n\n{untested_note(builds)}{changes(gh, full, tag)}Built from {full}."
+    return f"{NOTES}\n\n{untested_note(builds)}{experimental_note(gh, full, builds)}{changes(gh, full, tag)}Built from {full}."
 
 
 def release(gh, commit, zips):
