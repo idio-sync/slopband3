@@ -28,8 +28,9 @@
 # runners, nearly all of it the generated code; sccache keeps the objects in
 # the Actions cache, so it's only that long when the xex, band3_functions.toml,
 # band3_rb3dx.toml, the SDK or the compiler change. Each platform's band3.map
-# and band3.pdb (Windows), which resolve its crash traces, are kept as the
-# run's artifacts for 90 days, not put on the release.
+# and band3.pdb (Windows), or library with its symbols (Android), which resolve
+# its crash traces, are kept as the run's artifacts for 90 days, not put on the
+# release.
 name: Nightly
 
 on:
@@ -527,6 +528,14 @@ jobs:
           name: zip-android-arm64-release
           path: out/package/slopband3-*-android-arm64-release.zip
           retention-days: 7
+          if-no-files-found: error
+
+      - name: Keep the symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-android-arm64-release
+          path: out/package/slopband3-*-android-arm64-release.so
+          retention-days: 90
           if-no-files-found: error
 
   # starts the Linux zip as far as its launcher, on a machine without the build's

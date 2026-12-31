@@ -47,6 +47,7 @@
 #include <rex/ppc/recompiled_code.h>
 #include "src/sdk_compat/kernel.h"
 
+#include "src/app_folder.h"
 #include "src/build_tag.h"
 #include "src/crash_report.h"
 #include "src/process_info.h"
@@ -70,7 +71,7 @@ namespace {
 // This run's report file and what its header says, fixed when band3 starts
 // (SetUpReportFile), so a crash only has to write.
 struct ReportFile {
-    std::filesystem::path folder;  // <the executable's folder>/logs
+    std::filesystem::path folder;  // <the executable's folder>/logs; UseAppFolder's on Android
     std::filesystem::path path;
     band3::crash_report::Utc started;
     std::string exe;  // ElfExeId
@@ -124,9 +125,21 @@ std::string ReadExecutableUuid() {
     return id;
 }
 #else
-// the executable's GNU build id, in hex: the first object dl_iterate_phdr
-// visits is the executable
+// whether a loaded object is the one this code is in: band3's executable, or
+// on Android its library, in a process whose executable is Android's own
+bool IsBand3(const dl_phdr_info* info) {
+    const auto here = reinterpret_cast<uintptr_t>(&IsBand3);
+    for (int i = 0; i < info->dlpi_phnum; i++) {
+        const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+        const uintptr_t start = info->dlpi_addr + ph.p_vaddr;
+        if (ph.p_type == PT_LOAD && here >= start && here - start < ph.p_memsz) return true;
+    }
+    return false;
+}
+
+// band3's GNU build id, in hex, from dl_iterate_phdr's objects
 int ReadBuildId(dl_phdr_info* info, size_t, void* out) {
+    if (!IsBand3(info)) return 0;
     auto* id = static_cast<std::string*>(out);
     for (int i = 0; i < info->dlpi_phnum; i++) {
         const ElfW(Phdr)& ph = info->dlpi_phdr[i];
@@ -154,9 +167,11 @@ int ReadBuildId(dl_phdr_info* info, size_t, void* out) {
 #endif
 
 void SetUpReportFile() {
+#ifndef __ANDROID__
     const auto exe = band3::ProcessExecutable();
     if (exe.empty()) return;
     g_report.folder = exe.parent_path() / "logs";
+#endif  // Android's folder can't be told this early: UseAppFolder
     g_report.started = UtcNow();
     g_report.path = g_report.folder / band3::crash_report::ReportFileName(
                                           g_report.started, uint32_t(getpid()));
@@ -496,6 +511,14 @@ struct Install {
 }  // namespace
 
 namespace band3::crash_trace {
+
+#ifdef __ANDROID__
+void UseAppFolder() {
+    std::lock_guard lock(g_report_mutex);
+    g_report.folder = AppFolder() / "logs";
+    g_report.path = g_report.folder / g_report.path.filename();
+}
+#endif
 
 void WatchGuestFaults() {
     for (const PPCFuncMapping* m = kPPCFuncMappings; m->host; m++) {

@@ -224,6 +224,9 @@ class Band3App : public rex::app::TitleApp {
   // have applied and before its modules start, which fixes its folders: the one
   // place to resolve band3.toml's relative ones.
   rex::platform::CrashReporterOptions GetCrashOptions() override {
+#ifdef __ANDROID__
+    band3::crash_trace::UseAppFolder();
+#endif
     // --settings_reference=<file>: write it and quit, before a window, the GPU
     // or a pad is opened (package.py runs it, on CI's screenless machines too)
     // and so without the two settings the SDK's SDL drivers register later

@@ -28,6 +28,12 @@ by its GNU build id ("band3 build-id 0a1b..."): they're named with addr2line
 (binutils) from the executable with that build id, from --elf, the report's
 folder's parent (where the executable is) and out/build/linux-*/band3.
 
+An Android report's frames are libband3.so+0x1234. The library in the app has no
+symbols; the one that does is out/build/android-*/symbols/libband3.so, or the
+slopband3-<build>.so tools/package.py puts beside the zip, found or given with
+--elf the same way. It needs LLVM's addr2line (llvm-addr2line, on the PATH or
+the NDK's in ANDROID_NDK_HOME): binutils' reads only its own machine's files.
+
   python tools/symbolize.py logs/crash-20261006-100533-1234.txt
   python tools/symbolize.py --map band3-v1.2-win-amd64-release.map report.txt
   python tools/symbolize.py out/build/win-amd64-release/logs/band3_012.log
@@ -53,7 +59,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEADER = re.compile(r"^=== band3 (?P<build>\S+) \| (?:band3\.exe (?P<stamp>[0-9a-fA-F]{8})"
                     r"|band3 build-id (?P<build_id>[0-9a-f]+|unknown)) \|")
 EXE_FRAME = re.compile(r"\bband3\.exe\+0x(?P<rva>[0-9A-Fa-f]+)")
-ELF_FRAME = re.compile(r"(?<![\w.])band3\+0x(?P<offset>[0-9A-Fa-f]+)")
+ELF_FRAME = re.compile(r"(?<![\w.])(?:band3|libband3\.so)\+0x(?P<offset>[0-9A-Fa-f]+)")
 GUEST = re.compile(r"\bguest 0x(?P<addr>[0-9A-Fa-f]{8})")
 
 
@@ -165,12 +171,20 @@ def file_build_id(path):
         return elf_build_id(f.read(1 << 16))
 
 
+def find_addr2line():
+    """LLVM's addr2line, which reads any machine's files, else binutils'."""
+    ndk = os.environ.get("ANDROID_NDK_HOME")
+    in_ndk = glob.glob(os.path.join(ndk, "toolchains", "llvm", "prebuilt", "*", "bin",
+                                    "llvm-addr2line*")) if ndk else []
+    return shutil.which("llvm-addr2line") or (in_ndk[0] if in_ndk else shutil.which("addr2line"))
+
+
 class ElfFile:
-    """A Linux executable's functions, by offset, through addr2line."""
+    """A Linux executable's (or Android library's) functions, by offset, through addr2line."""
 
     def __init__(self, path, tool=None):
         self.path = path
-        self.tool = tool or shutil.which("addr2line")
+        self.tool = tool or find_addr2line()
         self.cache = {}
 
     def lookup_many(self, offsets):
@@ -221,7 +235,9 @@ def candidate_elfs(report_path, extra):
     if report_path:
         folder = os.path.dirname(os.path.abspath(report_path))
         paths += [os.path.join(folder, "band3"), os.path.join(os.path.dirname(folder), "band3")]
-    paths += sorted(glob.glob(os.path.join(ROOT, "out", "build", "linux-*", "band3")),
+    paths += sorted(glob.glob(os.path.join(ROOT, "out", "build", "linux-*", "band3")) +
+                    glob.glob(os.path.join(ROOT, "out", "build", "android-*", "symbols", "libband3.so")) +
+                    glob.glob(os.path.join(ROOT, "out", "package", "*.so")),
                     key=os.path.getmtime, reverse=True)
     seen, out = set(), []
     for p in paths:
@@ -361,7 +377,8 @@ def main(argv=None):
     ap.add_argument("--map", action="append", default=[],
                     help="a band3.map to use (repeatable); matched by time stamp")
     ap.add_argument("--elf", action="append", default=[],
-                    help="a Linux band3 executable to use (repeatable); matched by build id")
+                    help="a Linux band3 executable, or an Android build's libband3.so with symbols, "
+                         "to use (repeatable); matched by build id")
     ap.add_argument("--config", default=os.path.join(ROOT, "band3_functions.toml"),
                     help="band3_functions.toml, for guest function names")
     ap.add_argument("--no-demangle", action="store_true", help="leave C++ names decorated")

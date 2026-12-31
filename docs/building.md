@@ -162,7 +162,7 @@ regenerating `settings-reference.md` after a setting changes.
 When band3 crashes (`abort()`, `std::terminate`, or an unhandled exception or fatal signal),
 it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the executable.
 
-- The report's header names the build and binary (link time stamp, or Linux build id).
+- The report's header names the build and binary (link time stamp, or Linux and Android build id).
 - The next start tells the player where it is, and after a native renderer GPU hang suggests
   `renderer = emulated`. Its **Report** button opens the launcher on **Report a Bug**, which
   zips the run's log and crash report with the player's details taken out
@@ -191,6 +191,9 @@ python tools/symbolize.py out/build/win-amd64-release/logs/crash-20261006-142122
 python3 tools/symbolize.py --elf band3 logs/crash-20261006-142122-29936.txt
 ```
 
+- An Android report's frames are `libband3.so+0x...`. The app's library has no symbols, so pass the
+  build's own as `--elf`: `out/build/android-arm64-release/symbols/libband3.so`, or the `.so` in the
+  nightly run's `symbols-android-arm64-release` artifact. That needs `llvm-addr2line`.
 - Frames in the SDK's libraries stay unnamed: the SDK ships no symbols.
 - `BAND3_CRASH_TEST=abort`, `terminate`, `access-violation` or `stack-overflow` in the
   environment crashes band3 that way, to check the reporting.

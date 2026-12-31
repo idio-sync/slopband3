@@ -12,7 +12,7 @@ published `default.xex`. It builds the Linux and Windows zips of one commit and,
 build, makes a release of them tagged `nightly-<date>-<commit>` and marked the latest
 (`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
 `BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
-builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightly.py
+builds' `.map` and `.pdb`, and the Android library with its symbols (`.so`), as artifacts for 90 days. `python tools/publish_nightly.py
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
 right away.
 
