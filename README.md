@@ -29,6 +29,8 @@ maintainers who made this possible.
    download yourself. [Setting up the game](docs/settings.md#setting-up-the-game) has the details,
    including how to use a folder you've already extracted.
 
+The nightlies also have an experimental [Android app](docs/android.md), played by tapping the notes.
+
 Requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If it doesn't
 start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it yourself,
 see [Building](docs/building.md).

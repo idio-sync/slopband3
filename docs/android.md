@@ -10,13 +10,14 @@ It needs a 64-bit ARM phone or tablet with Android 14 or newer and Vulkan.
 
 ## Installing
 
-There's no download; [build the APK](#building) and install it:
+Get the `android-arm64-release` zip from the [latest nightly](https://github.com/idio-sync/slopband3/releases/latest),
+unzip it on the phone and open `slopband3.apk`. Android asks first whether to allow apps from
+outside its store. A nightly goes out without the zip when the Android build fails, so if it's
+missing, look in an older one, or [build it yourself](#building).
 
-```
-adb install -r out/build/android-arm64-release/band3_android/Release/band3_android.apk
-```
-
-Without `adb`, copy the APK to the phone and open it there.
+To update, install a newer one over it; band3's own update check isn't in the Android version. If
+Android says the signature doesn't match, copy the folder below to a computer before uninstalling
+the old one: it has your save.
 
 No game files are included. To add your own copy of Rock Band 3:
 
@@ -117,13 +118,15 @@ step names any that are missing.
 Then band3, with `assets/default.xex` in place as for [any other build](building.md#game-files):
 
 ```
+.rexglue-sdk-android/host/bin/rexglue codegen band3_manifest.toml
 cmake --preset android-arm64-release
 cmake --build --preset android-arm64-release
 ```
 
 A first build takes as long as any other: hours on four cores, nearly all of it the generated
 code. The APK is signed with a debug key. It's
-`out/build/android-arm64-release/band3_android/Release/band3_android.apk`.
+`out/build/android-arm64-release/band3_android/Release/band3_android.apk`, and
+`adb install -r` puts it on a connected phone.
 
 To only check that band3's own sources compile for Android, without the game or the wait, point
 `tools/compile_check` at the NDK's toolchain file and the same SDK.

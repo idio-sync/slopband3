@@ -20,6 +20,10 @@ out/package/slopband3-<commit>-<build folder>.zip, everything under a band3 fold
     newer nightly over itself (src/Net/update_apply.h): which files are its own
     to move aside, and which the new build brings.
 
+An Android build (out/build/android-arm64-release) zips its app the same way: slopband3.apk
+in place of band3 and its libraries, and none of what only a PC uses (files.txt and Content
+Import's scripts).
+
 No game files: the player brings their own. band3.map goes beside the zip
 (slopband3-<commit>-<build folder>.map), not in it: it resolves the frames a crash
 trace from that build logs, so keep it for as long as the build is out there.
@@ -49,6 +53,8 @@ import zipfile
 import settings_reference
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# what the band3_android target makes, in an Android build's folder
+APK = os.path.join("band3_android", "Release", "band3_android.apk")
 DEFAULT_BUILD = os.path.join("out", "build", "win-amd64-release")
 OUT = os.path.join(REPO, "out", "package")
 FALLBACK_URL = "https://github.com/idio-sync/slopband3"
@@ -113,9 +119,10 @@ def rtmidi_license():
     return "\n".join(line.strip() for line in text[start:end].splitlines()).strip() + "\n"
 
 
-def third_party_licenses(build_dir):
+def third_party_licenses(build_dir, sdk_dir=".rexglue-sdk"):
     """{name in licenses/: its text} for every library built into band3: one
-    file per library, or a folder for an SDK library with several."""
+    file per library, or a folder for an SDK library with several. `sdk_dir`:
+    the SDK it was built with, in the repository."""
     def read(path):
         with open(path, encoding="utf-8", errors="replace") as f:
             return f.read()
@@ -134,8 +141,8 @@ def third_party_licenses(build_dir):
             out[f"{lib}.txt"] = read(path)
     out["rtmidi.txt"] = rtmidi_license()
     # licenses/ in the Windows SDK's zip, share/licenses/ in the Linux one's
-    candidates = [os.path.join(REPO, ".rexglue-sdk", "licenses"),
-                  os.path.join(REPO, ".rexglue-sdk", "share", "licenses")]
+    candidates = [os.path.join(REPO, sdk_dir, "licenses"),
+                  os.path.join(REPO, sdk_dir, "share", "licenses")]
     sdk = next((c for c in candidates if os.path.isdir(c)), None)
     if not sdk:
         print(f"warning: no {' or '.join(candidates)}, so the zip lacks the SDK's "
@@ -278,6 +285,54 @@ def readme(commit, full_commit, windows, dirty, own_ffmpeg, older_cpus=False,
     return "\n".join(lines)
 
 
+def android_readme(commit, full_commit, dirty):
+    return "\n".join([
+        f"slopband3 {commit}{' (with uncommitted changes)' if dirty else ''}: "
+        "Rock Band 3, recompiled for Android.",
+        "",
+        "EXPERIMENTAL: it compiles, but nobody has reported playing it on a phone yet, so",
+        "expect it not to start or to misbehave. Reports of what happens, with the log,",
+        "are welcome.",
+        "",
+        "It needs a 64-bit ARM phone or tablet with Android 14 or newer.",
+        "",
+        "- Open slopband3.apk on the phone to install it. Android asks first whether to",
+        "  allow apps from outside its store.",
+        "- Start it once and close it, then connect the phone to a computer and copy your",
+        "  own Rock Band 3 (Xbox 360) .iso, and Rock Band 3 Deluxe's zip or Title Update",
+        "  5, into this folder on it. No game files are included.",
+        "  Android/data/io.github.idio_sync.slopband3/files/band3",
+        "- In a song, tap the notes where they reach the bottom of the highway. There's no",
+        "  strumming.",
+        "",
+        "Your save is in that folder too, and uninstalling the app deletes it. A newer",
+        "build installs over this one. If Android refuses because the signature doesn't",
+        "match, copy the folder to a computer before you uninstall this one.",
+        "",
+        "This project isn't affiliated with MiloHax, who make Rock Band 3 Deluxe. Please",
+        "don't go to them for help with it here.",
+        "",
+        f"More about it: {source_url()}/blob/{full_commit}/docs/android.md",
+        f"Source: {source_url()}/tree/{full_commit} (GPLv2, see LICENSE.md).",
+        "licenses/ holds the licenses of the libraries band3 is built with.",
+        "",
+    ])
+
+
+def package_android(build_dir, zip_path, commit, full_commit, dirty):
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        # an .apk is a zip already
+        z.write(os.path.join(build_dir, APK), "band3/slopband3.apk", zipfile.ZIP_STORED)
+        z.write(os.path.join(REPO, "LICENSE.md"), "band3/LICENSE.md")
+        for name, text in third_party_licenses(build_dir, ".rexglue-sdk-android").items():
+            write_text(z, f"band3/licenses/{name}", text)
+        write_text(z, "band3/README.txt", android_readme(commit, full_commit, dirty))
+        packed = z.namelist()
+    print(zip_path)
+    for n in packed:
+        print(f"  {n}")
+
+
 def main(argv):
     p = argparse.ArgumentParser(description="Zip a build of band3 for someone else to play.")
     p.add_argument("--build-dir", default=DEFAULT_BUILD,
@@ -289,7 +344,13 @@ def main(argv):
     build_dir = os.path.join(REPO, args.build_dir)
     if not os.path.isdir(build_dir):
         sys.exit(f"no build folder {build_dir}")
-    files, windows = binaries(build_dir)
+    android = target_platform(build_dir)[0] == "Android"
+    if android:
+        if not os.path.isfile(os.path.join(build_dir, APK)):
+            sys.exit(f"no {APK} in {build_dir}: build the band3_android target first")
+        files, windows = [], False
+    else:
+        files, windows = binaries(build_dir)
 
     dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
     if dirty and not args.allow_dirty:
@@ -301,7 +362,8 @@ def main(argv):
         if diff and not args.allow_dirty:
             sys.exit(f"{diff}\ndocs/settings-reference.md isn't this build's: run "
                      "python tools/settings_reference.py and commit it, or pass --allow-dirty")
-    if has_lastfm_key(build_dir) is False:
+    # (Android's band3 can't reach Last.fm, key or not: cmake/web_client.cmake)
+    if not android and has_lastfm_key(build_dir) is False:
         print("warning: this build has no Last.fm API key, so its Last.fm scrobbling won't "
               "work (docs/building.md#lastfm-api-key)", file=sys.stderr)
     commit = git("rev-parse", "--short", "HEAD")
@@ -310,6 +372,9 @@ def main(argv):
 
     os.makedirs(OUT, exist_ok=True)
     zip_path = os.path.join(OUT, name + ".zip")
+    if android:
+        package_android(build_dir, zip_path, commit, full_commit, dirty)
+        return 0
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             info = zipfile.ZipInfo.from_file(os.path.join(build_dir, f), f"band3/{f}")

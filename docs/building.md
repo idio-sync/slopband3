@@ -113,7 +113,7 @@ libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
 
 ## Android (experimental)
 
-The `android-arm64-release` preset makes an APK. It needs rexglue's SDK built for Android from
+The `android-arm64-release` preset makes an APK, which the nightly has too. It needs rexglue's SDK built for Android from
 source: [Android](android.md#building).
 
 ## Build tag
