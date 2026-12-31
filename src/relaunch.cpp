@@ -92,6 +92,12 @@ bool StartAgain(const std::vector<std::string>& extra_args, const std::filesyste
     REXLOG_INFO("Relaunch: started band3 again (pid {}); this one closes",
                 process.dwProcessId);
     return true;
+#elif defined(__ANDROID__)
+    // an app is a library in a process Android started, not a program to run
+    (void)extra_args;
+    (void)executable;
+    REXLOG_WARN("Relaunch: Android apps can't start themselves again; close band3 and open it again");
+    return false;
 #else
     std::vector<std::string> args;
     for (std::string& arg : ProcessArgs()) {
