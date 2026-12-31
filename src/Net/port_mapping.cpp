@@ -284,7 +284,8 @@ private:
         fd_set readable;
         FD_ZERO(&readable);
         FD_SET(socket_, &readable);
-        timeval timeout{0, static_cast<long>(wait.count() * 1000)};
+        // tv_usec is a long, but an int on macOS
+        timeval timeout{0, static_cast<decltype(timeval::tv_usec)>(wait.count() * 1000)};
 #ifdef _WIN32
         const int ready = select(0, &readable, nullptr, nullptr, &timeout);
 #else

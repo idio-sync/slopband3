@@ -101,8 +101,8 @@ other.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
-macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
-paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
+macOS 13.3, as the SDK's libraries do. The macOS code paths (`__APPLE__` in `src/`) were
+written without a Mac; CI's compile check compiles them on one, but nobody has run them. Off Windows band3 has
 mostly assumed Linux; `src/process_info.h` (the command line and executable, which
 Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
 Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
