@@ -630,6 +630,7 @@ void Publish(float ms) {
     std::lock_guard lock(g_now_mutex);
     g_now.show = true;
     g_now.road = g_song.road;
+    g_now.plane = blitz::PlaneNow();
     for (int p = 0; p < kParts; p++) {
         g_now.parts[p] = {.has = run.Has(p),
                           .level = run.Level(p),

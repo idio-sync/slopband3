@@ -27,6 +27,8 @@ constexpr float kHudHeight = 236;
 // climbs) with how far it is to the next around it.
 void DrawLadder(ImDrawList* dl, ImVec2 at, float scale, const Snapshot& s, const Ladder& ladder,
                 const std::array<float, kParts>& rows, const HudGlow& glow, const launcher::ui::Skin& skin);
+// each part's icon at the near end of its road, but for the one being played
+void DrawRoadIcons(ImDrawList* dl, ImVec2 picture, float scale, const Snapshot& s, const launcher::ui::Skin& skin);
 constexpr float kLadderWidth = 216;
 constexpr float kLadderHeight = 250;
 

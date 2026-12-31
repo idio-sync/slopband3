@@ -1500,7 +1500,7 @@ RasterStats Run(const FrameCapture& frame, const RasterOptions& o, std::vector<u
                     back->x0 = std::max(back->x0, int(std::lround((1 - e) / 2 * float(o.width))));
                     back->x1 = std::min(back->x1, int(std::lround((1 + e) / 2 * float(o.width))));
                 }
-                const float* edge = overlay_whole && !cut ? o.overlay_edge : nullptr;
+                const float* edge = overlay_whole && !cut && !Unstretched(o, it) ? o.overlay_edge : nullptr;
                 // the HUD panel's Multiply draws add their hue first
                 // (HudMultiplyHue)
                 if (hud && o.blending && it.blend == 6)

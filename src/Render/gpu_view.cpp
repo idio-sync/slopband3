@@ -6870,7 +6870,7 @@ bool GpuRenderer::Impl::Render(const FrameCapture& frame, const RasterOptions& o
                         draw_profiled = true;
                     }
                     draw(d, alpha, false, false, depth_map,
-                         overlay_whole && !cut && !crt_now && !win_now);
+                         overlay_whole && !cut && !crt_now && !win_now && !Unstretched(o, it));
                     draw_profiled = false;
                     depth_fresh = false;
                 }

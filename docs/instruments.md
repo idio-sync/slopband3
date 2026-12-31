@@ -102,9 +102,10 @@ It applies from the next song.
   that, more each time until you miss.
 
 All the parts are side by side, each on a road of its own color: drums green, bass red, guitar
-yellow, keys orange. The one you're playing is in the middle, and the others' notes go by at its
-sides, so you can see what's coming before you change. A road is dark until its part reaches the
-limit, then lights up: time to go to another.
+yellow, keys orange. The one you're playing is in the middle, with the pads. The others have their
+part's icon at the near end, and their notes go by at your sides. The roads go three times as far as
+a normal highway, at the same scroll speed, so you can see what's coming before you change. A road
+is dark until its part reaches the limit, then lights up: time to go to another.
 
 The ladder above the road has a row for each multiplier, with every part's icon on its own. The ring
 around an icon fills up on the way to the next multiplier. The yellow line is the limit, numbers in

@@ -68,6 +68,10 @@ void HudDialog::OnDraw(ImGuiIO& io) {
     const HudGlow glow{.checkpoint = Fading(now, checkpoint_at_, kCheckpointShows),
                        .bonus = Fading(now, bonus_at_, kBonusShows)};
     if (!s.road) return DrawHud(ImGui::GetBackgroundDrawList(), at, scale, s, glow);
+    DrawRoadIcons(ImGui::GetBackgroundDrawList(),
+                  ImVec2(picture.x + picture.w / 2 - gauge::kFrameWidth / 2 * scale,
+                         picture.y + picture.h / 2 - gauge::kFrameHeight / 2 * scale),
+                  scale, s, skin_());
     const Ladder ladder = LadderFor(s.lowest, s.cap, s.next_cap);
     for (int p = 0; p < kParts; p++) {
         const auto row = static_cast<float>(ladder.Row(s.parts[p].level));

@@ -31,6 +31,11 @@
 //   is divided by kSqueeze. What the player reads (the streak meter) isn't.
 // - The other parts' notes (GemManager::Poll) are widgets on the player's highway,
 //   far enough to the side to be on theirs. The game scrolls and drops them.
+// - They're longer than a highway too, only while they're drawn: its meshes are
+//   stretched, and its fade and the camera's far plane are farther off. Notes and
+//   beat lines come up as much earlier (TrackDir::TopSeconds), as fast as ever.
+// - Only the played part's road has pads. The others have their part's icon, which
+//   the overlay draws where RoadPlane says the road is.
 // - Two lanes: two of the five pads on the strikeline are moved apart and
 //   widened, and the notes follow them; the other three are put away. The pads
 //   are kept from song to song, so they're put back for one that isn't Blitz.
@@ -40,12 +45,14 @@
 // src/system/rndobj (Trans.h, Dir.h, Mesh.h, Mat.h).
 
 extern "C" void __imp__TrackDir__DrawShowing(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__TrackDir__TopSeconds(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemManager__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemManager__GetWidgetName(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemRepTemplate__GetSlotMat(PPCContext& ctx, uint8_t* base);
 REX_EXTERN(GemManager__GetWidgetByName);
 REX_EXTERN(GemManager__UpdateSlotPositions);
 REX_EXTERN(ObjectDir__FindObject);
+REX_EXTERN(RndCam__SetFrustum);
 REX_EXTERN(RndEnvironTracker__ct);
 REX_EXTERN(RndEnvironTracker__dt);
 REX_EXTERN(RndTransformable__SetDirty_Force);
@@ -66,9 +73,17 @@ using blitz::kParts;
 constexpr uint32_t kCurrentCam = 0x82CC2928;  // RndCam::sCurrent
 constexpr uint32_t kTheTaskMgr = 0x82E051A0;
 constexpr uint32_t kRealTime = 1;  // TaskMgr::kRealTime
+constexpr uint32_t kDrawable_Showing = 8;
 constexpr uint32_t kDrawable_DrawShowing = 20;  // in RndDrawable's vtable
 constexpr uint32_t kCam_Select = 4;             // in RndCam's
 constexpr uint32_t kGroup_Drawable = 16;
+// RndCam: its near and far planes, its field of view (up and down) and z range
+constexpr uint32_t kCam_Near = 692;
+constexpr uint32_t kCam_Far = 696;
+constexpr uint32_t kCam_Fov = 700;
+// RndEnviron: how far from the camera things start to fade out, and are gone
+constexpr uint32_t kEnviron_FadeStart = 160;
+constexpr uint32_t kEnviron_FadeEnd = 164;
 // a Transform: three axes and a position, a float each and one spare
 constexpr int kXfmWords = 16;
 constexpr uint32_t kXfm_Pos = 48;
@@ -90,19 +105,21 @@ constexpr uint32_t kGroup_Showing = 24;
 constexpr uint32_t kTrack_Environ = 0x338;
 constexpr uint32_t kTrack_GemEnviron = 0x344;
 constexpr uint32_t kTrack_SurfaceMat = 0x578;
+constexpr uint32_t kTrack_SmasherPlate = 0x6a4;  // the RndDir the pads are in
 // GemManager: its TrackDir* is first; GemRepTemplate +0x38, whose tail materials
 // (RndMat*[], a lane each) are +0x38 and the directory with its meshes +0x44; NowBar*
 constexpr uint32_t kManager_TailMats = 0x38 + 0x38;
 constexpr uint32_t kManager_TailDir = 0x38 + 0x44;
 constexpr uint32_t kManager_NowBar = 0xc8;
 constexpr uint32_t kSmasher_Dir = 4;
-constexpr uint32_t kSmasher_Glow = 0x68;  // RndMesh*
-// RndMesh: whether it's showing, its material, and the mesh whose shape it draws
-constexpr uint32_t kMesh_Showing = 8;
+// RndMesh: its RndTransformable, its material, and the mesh whose shape it draws
+constexpr uint32_t kMesh_Trans = 0x24;
 constexpr uint32_t kMesh_Mat = 0xf8;
 constexpr uint32_t kMesh_Shape = 0x110;
 constexpr uint32_t kMesh_Bones = 0x114;  // a vector
 constexpr uint32_t kMat_Color = 0x2c;
+constexpr uint32_t kMat_TexGen = 0x44;  // 1 for by kMat_TexXfm, a Transform
+constexpr uint32_t kMat_TexXfm = 0x4c;
 constexpr uint32_t kMat_Dirty = 0x188;
 // TrackWidget: mMeshes, a list (first node +8) of {RndMesh*, next}; how long they
 // are, for one held for a time to be scaled
@@ -137,6 +154,11 @@ constexpr float kPitch = 20;
 constexpr float kSqueeze = 0.7f;
 // the camera, back and up from the game's, for the roads to fit
 constexpr float kCamY = -8, kCamZ = 4;
+// how much farther the roads go than a highway
+constexpr float kReach = 3;
+// the highway's surface and rails, a RndMesh each; the last is the edges' glow
+constexpr const char* kLong[] = {"flat_curve.mesh", "peakstate_plane.mesh", "overdrive_plane.mesh",
+                                 "track_rails_guitar.mesh", "guitar_rails_style_FX.mesh"};
 // the lanes' distance from the middle, and their pads' and notes' widths, times
 // the game's
 constexpr float kLaneX = 4.8f;
@@ -148,6 +170,8 @@ constexpr float kTailLength = 2;
 constexpr float kAway = -500, kIsAway = -400;
 // how bright a road is, times its color: at the cap and under it
 constexpr float kLit = 4.5f, kDark = 0.6f;
+// and its rails
+constexpr float kRails = 2.5f;
 
 using Color = std::array<float, 3>;
 constexpr std::array<Color, kParts> kColors{
@@ -171,12 +195,15 @@ struct Road {
     // changing parts: where the camera came from, in roads, and when
     float slide_from = 0;
     std::chrono::steady_clock::time_point slid_at{};
-    uint32_t surface = 0, rails = 0;  // RndMat*
+    uint32_t surface = 0, rails = 0, glow = 0;  // RndMat*
     // each part's widgets for notes and for tails, and the tails' shape
     std::array<uint32_t, kParts> gems{}, tails{};
     uint32_t tail_shape = 0;
+    std::array<uint32_t, std::size(kLong)> longer{};  // kLong's
 };
 Road g_road;
+blitz::RoadPlane g_plane;
+std::chrono::steady_clock::time_point g_plane_at{};
 
 // One of a pad's meshes: the shape it has of its own and the ones in the five
 // colors
@@ -190,8 +217,6 @@ struct Pads {
     std::array<Xfm, kSlots> were{};
     // the two lanes' pads, for a right-handed player and a left-handed one
     std::array<std::array<PadMesh, 2>, 2> meshes{};
-    // what they glow with while pressed
-    std::array<uint32_t, 2> glows{};
     // each part's widget for tails, whose length is changed, and what it was
     std::array<uint32_t, kParts> tails{};
     std::array<float, kParts> lengths{};
@@ -288,30 +313,25 @@ void ColorSparks(const PPCContext& ctx, uint8_t* base, int part) {
     }
 }
 
-// The other roads' pads without the glow of the player's being pressed, for as
-// long as this is around
-class PlainPads {
+// The other roads without pads, for as long as this is around
+class NoPads {
 public:
-    explicit PlainPads(uint8_t* base) : base_(base) {
-        for (int lane = 0; g_pads.bar && lane < 2; lane++) {
-            const uint32_t glow = g_pads.glows[lane];
-            if (!glow || !REX_LOAD_U8(glow + kMesh_Showing)) continue;
-            hidden_[lane] = glow;
-            REX_STORE_U8(glow + kMesh_Showing, 0);
-        }
+    NoPads(uint8_t* base, uint32_t dir) : base_(base) {
+        const uint32_t plate = REX_LOAD_U32(dir + kTrack_SmasherPlate);
+        if (!plate || !REX_LOAD_U8(plate + kDir_Drawable + kDrawable_Showing)) return;
+        hidden_ = plate + kDir_Drawable + kDrawable_Showing;
+        REX_STORE_U8(hidden_, 0);
     }
-    ~PlainPads() {
+    ~NoPads() {
         uint8_t* base = base_;
-        for (const uint32_t glow : hidden_) {
-            if (glow) REX_STORE_U8(glow + kMesh_Showing, 1);
-        }
+        if (hidden_) REX_STORE_U8(hidden_, 1);
     }
-    PlainPads(const PlainPads&) = delete;
-    PlainPads& operator=(const PlainPads&) = delete;
+    NoPads(const NoPads&) = delete;
+    NoPads& operator=(const NoPads&) = delete;
 
 private:
     uint8_t* base_;
-    std::array<uint32_t, 2> hidden_{};
+    uint32_t hidden_ = 0;
 };
 
 // Sets the pads' places and what goes by them: the notes' lanes, the streak
@@ -408,9 +428,6 @@ void PlacePads(const PPCContext& ctx, uint8_t* base, uint32_t manager, int part)
     if (trans != g_pads.trans || (g_pads.bar != bar && !away)) {
         // not moved yet: how to put them back
         g_pads = {.trans = trans};
-        for (int lane = 0; lane < 2; lane++) {
-            g_pads.glows[lane] = REX_LOAD_U32(REX_LOAD_U32(begin + kLanes[lane] * 4) + kSmasher_Glow);
-        }
         for (int i = 0; i < kSlots; i++) g_pads.were[i] = LoadXfm(base, trans[i] + kTrans_Local);
         FindPadMeshes(ctx, base);
         ShowName(ctx, base, REX_LOAD_U32(manager), true);
@@ -475,7 +492,7 @@ void AddNotes(const PPCContext& ctx, uint8_t* base, const blitz::RoadSong& song,
     Road& road = g_road;
     const float per_second = LoadF(base, road.dir + kTrack_YPerSecond);
     if (per_second <= 0) return;
-    const float top = ms + LoadF(base, road.dir + kTrack_TopY) / per_second * 1000;
+    const float top = ms + LoadF(base, road.dir + kTrack_TopY) * kReach / per_second * 1000;
     const float bottom = ms + LoadF(base, road.dir + kTrack_BottomY) / per_second * 1000;
     const std::vector<uint32_t> lists = TrackLists(base, song.song_data, song.track);
     for (int p = 0; p < kParts; p++) {
@@ -522,7 +539,15 @@ void Poll(const PPCContext& ctx, uint8_t* base, uint32_t manager, float ms) {
         const uint32_t rails = Find(ctx, base, dir, "rails.mat");
         if (road.surface && surface && rails) road.rails = rails + road.surface - surface;
         const uint32_t tail = Find(ctx, base, REX_LOAD_U32(manager + kManager_TailDir), "tail02.mesh");
-        road.tail_shape = tail ? tail - MeshInto(base, tail) : 0;
+        const uint32_t into = tail ? MeshInto(base, tail) : 0;
+        road.tail_shape = into ? tail - into : 0;
+        // the others draw another's shape, so by where this one's object is
+        for (size_t i = 0; into && i < std::size(kLong); i++) {
+            const uint32_t mesh = Find(ctx, base, dir, kLong[i]);
+            if (!mesh) continue;
+            road.longer[i] = mesh - into;
+            if (i + 1 == std::size(kLong)) road.glow = REX_LOAD_U32(mesh - into + kMesh_Mat);
+        }
         for (int p = 0; p < kParts; p++) {
             if (!song.run.Has(p)) continue;
             road.gems[p] = WidgetFor(ctx, base, manager, blitz::kPartSlots[p], "normal");
@@ -655,6 +680,108 @@ private:
     uint32_t tracker_;
 };
 
+// The highway going kReach times as far from its strikeline, for as long as this
+// is around: what it's made of, how far the camera sees, and where it all fades
+class Longer {
+public:
+    Longer(const PPCContext& ctx, uint8_t* base, uint32_t dir, uint32_t cam, float cam_y)
+        : ctx_(ctx), base_(base), cam_(cam), far_(LoadF(base, cam + kCam_Far)) {
+        // the fades are from the camera, and so is what's before the strikeline
+        const float before = -cam_y;
+        const auto stretch = [&](float f) { return before + (f - before) * kReach - kCamY; };
+        for (const uint32_t lights : {kTrack_Environ, kTrack_GemEnviron}) {
+            const uint32_t at = REX_LOAD_U32(dir + lights);
+            if (!at || (!fades_.empty() && fades_[0].first == at + kEnviron_FadeStart)) continue;
+            for (const uint32_t fade : {kEnviron_FadeStart, kEnviron_FadeEnd}) {
+                fades_.emplace_back(at + fade, LoadF(base, at + fade));
+                StoreF(base, at + fade, stretch(LoadF(base, at + fade)));
+            }
+        }
+        SetFar(stretch(far_));
+        for (size_t i = 0; i < g_road.longer.size(); i++) Scale(g_road.longer[i], true, i);
+        // its pattern goes on, rather than being stretched
+        if (const uint32_t mat = g_road.surface) {
+            tex_gen_ = REX_LOAD_U32(mat + kMat_TexGen);
+            tex_ = LoadXfm(base, mat + kMat_TexXfm);
+            Xfm tex = tex_;
+            for (int i = 4; i < 7; i++) tex[i] = std::bit_cast<uint32_t>(std::bit_cast<float>(tex[i]) * kReach);
+            SetTex(tex, 1);
+        }
+    }
+    ~Longer() {
+        for (const auto& [at, was] : fades_) StoreF(base_, at, was);
+        if (g_road.surface) SetTex(tex_, tex_gen_);
+        SetFar(far_);
+        for (size_t i = 0; i < g_road.longer.size(); i++) Scale(g_road.longer[i], false, i);
+    }
+    Longer(const Longer&) = delete;
+    Longer& operator=(const Longer&) = delete;
+
+private:
+    void SetFar(float far_plane) {
+        PPCContext call = CallContext(ctx_);
+        call.r3.u64 = cam_;
+        call.f1.f64 = LoadF(base_, cam_ + kCam_Near);
+        call.f2.f64 = far_plane;
+        call.f3.f64 = LoadF(base_, cam_ + kCam_Fov);
+        call.f4.f64 = LoadF(base_, cam_ + kCam_Fov + 4);
+        RndCam__SetFrustum(call, base_);
+    }
+    void SetTex(const Xfm& xfm, uint32_t gen) {
+        uint8_t* base = base_;
+        REX_STORE_U32(g_road.surface + kMat_TexGen, gen);
+        StoreXfm(base, g_road.surface + kMat_TexXfm, xfm);
+        REX_STORE_U32(g_road.surface + kMat_Dirty, REX_LOAD_U32(g_road.surface + kMat_Dirty) | 3);
+    }
+    // along the highway: a mesh's y axis
+    void Scale(uint32_t mesh, bool longer, size_t i) {
+        uint8_t* base = base_;
+        if (!mesh) return;
+        const uint32_t trans = mesh + kMesh_Trans, local = trans + kTrans_Local;
+        if (longer) were_[i] = LoadXfm(base, local);
+        Xfm xfm = were_[i];
+        for (int axis = 4; longer && axis < 7; axis++) {
+            xfm[axis] = std::bit_cast<uint32_t>(std::bit_cast<float>(xfm[axis]) * kReach);
+        }
+        StoreXfm(base, local, xfm);
+        if (REX_LOAD_U8(trans + kTrans_Dirty)) return;
+        PPCContext call = CallContext(ctx_);
+        call.r3.u64 = trans;
+        RndTransformable__SetDirty_Force(call, base);
+    }
+
+    const PPCContext& ctx_;
+    uint8_t* base_;
+    uint32_t cam_;
+    float far_;
+    std::vector<std::pair<uint32_t, float>> fades_;
+    std::array<Xfm, std::size(kLong)> were_{};
+    Xfm tex_{};
+    uint32_t tex_gen_ = 0;
+};
+
+// Where the road is in the picture, by the camera at `xfm` moved to `x`
+void SetPlane(uint8_t* base, uint32_t cam, const Xfm& xfm, float x, const blitz::RoadSong& song) {
+    const auto f = [&](int i) { return std::bit_cast<float>(xfm[i]); };
+    const float pos[] = {f(12) + x, f(13) + kCamY, f(14) + kCamZ};
+    const float zoom = 360 / std::tan(LoadF(base, cam + kCam_Fov) / 2);
+    // how far right, forward and up of the camera a point on the road is
+    const auto row = [&](int axis, float times) {
+        const float at = -(pos[0] * f(axis) + pos[1] * f(axis + 1) + pos[2] * f(axis + 2));
+        return std::array<float, 3>{f(axis) * times, f(axis + 1) * times, at * times};
+    };
+    const auto right = row(0, kSqueeze * zoom), forward = row(4, 1), up = row(8, zoom);
+    g_plane.on = true;
+    g_plane.across = 1 / kSqueeze;
+    for (int i = 0; i < 3; i++) {
+        g_plane.to_picture[i] = right[i] + 640 * forward[i];
+        g_plane.to_picture[3 + i] = 360 * forward[i] - up[i];
+        g_plane.to_picture[6 + i] = forward[i];
+    }
+    for (int p = 0; p < kParts; p++) g_plane.middle[p] = OffsetOf(song.run, p, song.current);
+    g_plane_at = std::chrono::steady_clock::now();
+}
+
 // The highway `dir` is the one the road is on, and is showing
 bool Drawn(const PPCContext& ctx, uint8_t* base, uint32_t dir) {
     if (!blitz::RoadOn() || !dir || dir != g_road.dir || !REX_LOAD_U32(dir + kTrack_Cam)) return false;
@@ -684,25 +811,30 @@ void Draw(const PPCContext& ctx, uint8_t* base, uint32_t dir) {
     const float slid = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - g_road.slid_at).count();
     const float x = blitz::SlideLeft(g_road.slide_from, slid) * kPitch;
 
-    const Color surface = ColorOf(base, g_road.surface), rails = ColorOf(base, g_road.rails);
+    SetPlane(base, cam, xfm, x, song);
+
+    const Color surface = ColorOf(base, g_road.surface), rails = ColorOf(base, g_road.rails),
+                glow = ColorOf(base, g_road.glow);
     const auto draw = [&](const Layer& layer, uint32_t group, int part) {
         const float squeeze = layer.own_width ? 1 : kSqueeze;
         // sideways is in the squeezed road's units
         const float off = (x - OffsetOf(song.run, part, song.current)) * (layer.own_width ? kSqueeze : 1);
         SetCam(ctx, base, cam, xfm, off, kCamY + (layer.scrolls ? along : 0), kCamZ, squeeze);
-        SetColor(base, g_road.rails, kColors[part]);
+        SetColor(base, g_road.rails, kColors[part], kRails);
+        SetColor(base, g_road.glow, kColors[part], std::max({glow[0], glow[1], glow[2]}));
         SetColor(base, g_road.surface, kColors[part], song.run.AtCap(part) ? kLit : kDark);
         ColorPads(base, part);
         CallVirtual(ctx, base, group + kGroup_Drawable, kDrawable_DrawShowing);
     };
     {
+        const Longer longer(ctx, base, dir, cam, std::bit_cast<float>(xfm[13]));
         const Lights lights(ctx, base, dir + kTrack_Environ, ctx.r1.u32 - 0x300);
         const TailMats tails(base, song);
         for (const Layer& layer : kLayers) {
             const uint32_t group = REX_LOAD_U32(dir + layer.group);
             if (!group) continue;
             if (layer.every_road) {
-                const PlainPads plain(base);
+                const NoPads none(base, dir);
                 for (int p = 0; p < kParts; p++) {
                     if (p != song.current && song.run.Has(p)) draw(layer, group, p);
                 }
@@ -719,6 +851,7 @@ void Draw(const PPCContext& ctx, uint8_t* base, uint32_t dir) {
     ColorPads(base, -1);
     SetColor(base, g_road.surface, surface);
     SetColor(base, g_road.rails, rails);
+    SetColor(base, g_road.glow, glow);
     SetCam(ctx, base, cam, xfm, 0, 0, 0, 1);
     // the HUD is drawn next, by whichever camera this was
     if (cam_before) CallVirtual(ctx, base, cam_before, kCam_Select);
@@ -729,7 +862,15 @@ void Draw(const PPCContext& ctx, uint8_t* base, uint32_t dir) {
 namespace band3::blitz {
 
 // the pads are kept from song to song, so what was moved is still to put back
-void ForgetRoad() { g_road = {}; }
+void ForgetRoad() {
+    g_road = {};
+    g_plane = {};
+}
+
+RoadPlane PlaneNow() {
+    const bool old = std::chrono::steady_clock::now() - g_plane_at > std::chrono::milliseconds(250);
+    return old ? RoadPlane{} : g_plane;
+}
 
 int RoadSlot(int slot) {
     if (!RoadOn() || slot < 0 || slot >= kSlots) return slot;
@@ -754,6 +895,14 @@ extern "C" REX_FUNC(GemManager__Poll)
     if (blitz::RoadOn() && g_road.manager == saved.r3.u32) SetTailLengths(base, blitz::RoadSongNow().current);
     __imp__GemManager__Poll(ctx, base);
     Poll(saved, base, saved.r3.u32, static_cast<float>(saved.f1.f64));
+}
+
+// float TrackDir::TopSeconds(): how long before it's played a note comes up
+extern "C" REX_FUNC(TrackDir__TopSeconds)
+{
+    const uint32_t dir = ctx.r3.u32;
+    __imp__TrackDir__TopSeconds(ctx, base);
+    if (blitz::RoadOn() && dir == g_road.dir) ctx.f1.f64 *= kReach;
 }
 
 // RndMat* GemRepTemplate::GetSlotMat(int, int slot): a held note's tail

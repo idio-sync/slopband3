@@ -198,6 +198,10 @@ struct RasterOptions {
     // Full-picture overlay vertices past it move out to the picture's edge,
     // so menu art reaches the window's edge. 1 1 leaves them.
     float overlay_edge[2] = {1.0f, 1.0f};
+    // but for these cameras' draws, the highways' (vr::TrackCamerasOf): with
+    // Blitz's side by side they go past 16:9 as the world does. 0 is none.
+    static constexpr int kUnstretchedCams = 4;
+    uint32_t unstretched_cams[kUnstretchedCams] = {};
     // With overlay_edge (kSongListCut): full-picture overlay draws wholly
     // within these clip y (bottom, top; 16:9 frame) are cut at 16:9 instead
     // of stretched (InOverlayCut). 0 0 none.
@@ -334,6 +338,14 @@ struct RasterOptions {
 // RasterOptions::hud_from as a draw index (kNoPost: none is the HUD's)
 inline uint32_t HudFrom(const RasterOptions& o, const FrameCapture& f) {
     return o.hud_from != FrameCapture::kNoPost ? o.hud_from : f.post_boundary;
+}
+
+// whether `it` is through one of RasterOptions::unstretched_cams
+inline bool Unstretched(const RasterOptions& o, const DrawItem& it) {
+    if (!it.cam) return false;
+    for (uint32_t c : o.unstretched_cams)
+        if (c == it.cam) return true;
+    return false;
 }
 
 // whether mesh draw `it` is through one of RasterOptions::eye_cams

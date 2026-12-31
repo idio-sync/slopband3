@@ -80,6 +80,17 @@ struct RoadSong {
 bool RoadOn();
 RoadSong RoadSongNow();
 
+// Where the road is in the game's 1280x720 picture (blitz_road.cpp), for what
+// the overlay puts on it
+struct RoadPlane {
+    bool on = false;
+    // from (x, y, 1), across the road and along it from the strikeline, to a
+    // picture's (x, y, 1) times the distance; three rows of three
+    std::array<float, 9> to_picture{};
+    std::array<float, kParts> middle{};  // each part's road's x
+    float across = 1;                    // how much longer a length is in x than along y
+};
+
 // What the game thread hands the overlay (blitz_hud.cpp) about every frame
 struct Snapshot {
     struct PartNow {
@@ -104,6 +115,7 @@ struct Snapshot {
     uint32_t checkpoints = 0;
     uint32_t bonuses = 0;
     int bonus = 0;  // the last one's points
+    RoadPlane plane;
 };
 Snapshot Now();
 

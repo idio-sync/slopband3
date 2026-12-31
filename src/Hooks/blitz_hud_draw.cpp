@@ -1,6 +1,7 @@
 #include "src/Hooks/blitz_hud_draw.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include "src/Launcher/ui/hub_model.h"
 #include "src/Launcher/ui/theme.h"
@@ -24,6 +25,11 @@ constexpr float kHeader = 62;
 constexpr float kRowHeight = 34;
 constexpr float kRowGap = 4;
 constexpr float kBar = 5;
+
+// the roads' colors, and each part's cell of RB3's icons
+constexpr std::array<ImU32, kParts> kRoads{ui::color::kFretGreen, ui::color::kFretRed,
+                                           ui::color::kFretYellow, ui::color::kFretOrange};
+constexpr std::array<ui::IconCell, kParts> kIcons{{{2, 0}, {0, 0}, {1, 0}, {3, 0}}};
 
 ImU32 Faded(ImU32 colour, float alpha) {
     const auto a = static_cast<ImU32>(static_cast<float>(colour >> IM_COL32_A_SHIFT & 0xFF) * alpha);
@@ -115,12 +121,48 @@ void DrawHud(ImDrawList* dl, ImVec2 at, float scale, const Snapshot& s, const Hu
     }
 }
 
+void DrawRoadIcons(ImDrawList* dl, ImVec2 picture, float scale, const Snapshot& s, const ui::Skin& skin) {
+    // in the road's lengths; longer than wide, as it's seen from low down
+    constexpr float kMiddle = -4, kWide = 2.9f, kLong = 6.5f, kIcon = 0.68f;
+    if (!s.plane.on) return;
+    const std::array<float, 9>& m = s.plane.to_picture;
+    const auto at = [&](float x, float y) {
+        const float w = m[6] * x + m[7] * y + m[8];
+        return ImVec2(picture.x + (m[0] * x + m[1] * y + m[2]) / w * scale,
+                      picture.y + (m[3] * x + m[4] * y + m[5]) / w * scale);
+    };
+    for (int p = 0; p < kParts; p++) {
+        if (!s.parts[p].has || p == s.current) continue;
+        const float shown = s.parts[p].resting ? 0.5f : 1.0f;
+        const float wide = kWide * s.plane.across, middle = s.plane.middle[p];
+        const auto circle = [&](float times) {
+            constexpr int kPoints = 40;
+            for (int i = 0; i < kPoints; i++) {
+                const float angle = static_cast<float>(i) * 2 * 3.14159265f / kPoints;
+                dl->PathLineTo(at(middle + wide * times * std::cos(angle), kMiddle + kLong * times * std::sin(angle)));
+            }
+        };
+        circle(1);
+        dl->PathFillConvex(Faded(IM_COL32(4, 8, 22, 235), shown));
+        circle(0.94f);
+        dl->PathStroke(Faded(kRoads[p], shown), ImDrawFlags_Closed, 4 * scale);
+        if (!skin.Has(ui::SkinPart::kIcons)) continue;
+        // in strips, so that the far side is the smaller one all the way
+        constexpr int kStrips = 8;
+        const ui::IconCell cell = kIcons[p];
+        const float x = wide * kIcon, u0 = cell.column / 4.0f, u1 = (cell.column + 1) / 4.0f;
+        const auto y = [&](int i) { return kMiddle + kLong * kIcon * (1 - 2.0f * static_cast<float>(i) / kStrips); };
+        const auto v = [&](int i) { return (cell.row + static_cast<float>(i) / kStrips) / 4.0f; };
+        for (int i = 0; i < kStrips; i++) {
+            dl->AddImageQuad(skin.Texture(ui::SkinPart::kIcons), at(middle - x, y(i)), at(middle + x, y(i)),
+                             at(middle + x, y(i + 1)), at(middle - x, y(i + 1)), ImVec2(u0, v(i)), ImVec2(u1, v(i)),
+                             ImVec2(u1, v(i + 1)), ImVec2(u0, v(i + 1)), Faded(IM_COL32_WHITE, shown));
+        }
+    }
+}
+
 void DrawLadder(ImDrawList* dl, ImVec2 at, float scale, const Snapshot& s, const Ladder& ladder,
                 const std::array<float, kParts>& rows, const HudGlow& glow, const ui::Skin& skin) {
-    // the roads' colors, and each part's cell of RB3's icons
-    static constexpr std::array<ImU32, kParts> kRoads{ui::color::kFretGreen, ui::color::kFretRed,
-                                                      ui::color::kFretYellow, ui::color::kFretOrange};
-    static constexpr std::array<ui::IconCell, kParts> kIcons{{{2, 0}, {0, 0}, {1, 0}, {3, 0}}};
     constexpr float kTop = 44, kRung = 36, kColumn = 36, kRadius = 14, kPi = 3.14159265f;
     const auto pos = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + y * scale); };
     const auto box = [&](float x0, float y0, float x1, float y1, ImU32 color) {
