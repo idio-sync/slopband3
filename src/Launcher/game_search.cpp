@@ -215,6 +215,10 @@ std::vector<fs::path> SearchRoots() {
         // the PC's own drives and USB ones, not network shares or optical drives
         if (type == DRIVE_FIXED || type == DRIVE_REMOVABLE) roots.emplace_back(root);
     }
+#elif defined(__ANDROID__)
+    // the app's files on the shared storage, which rexglue's activity names
+    // here: the one place both a computer can copy to and an app can read
+    if (const char* files = std::getenv("XDG_DATA_HOME")) roots.emplace_back(files);
 #else
     if (const char* home = std::getenv("HOME")) roots.emplace_back(home);
     for (const char* mounts : {"/media", "/run/media", "/mnt"}) {

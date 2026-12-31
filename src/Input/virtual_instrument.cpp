@@ -97,6 +97,11 @@ void VirtualInstrument::Pulse(std::function<void(InstrumentInputs&)> change,
     pulses_.emplace_back(Clock::now() + length, std::move(change));
 }
 
+void VirtualInstrument::SetSource(std::function<void(InstrumentInputs&)> source) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    source_ = std::move(source);
+}
+
 InstrumentInputs VirtualInstrument::Current() {
     std::lock_guard<std::mutex> lock(mutex_);
     auto now = Clock::now();
@@ -105,6 +110,7 @@ InstrumentInputs VirtualInstrument::Current() {
     for (const auto& pulse : pulses_) {
         pulse.second(in);
     }
+    if (source_) source_(in);
     return in;
 }
 

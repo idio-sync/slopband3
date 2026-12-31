@@ -2,6 +2,7 @@
 /assets/
 /out/
 /.rexglue-sdk/
+/.rexglue-sdk-android
 *.bat
 
 # Prerequisites

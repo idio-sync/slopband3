@@ -28,6 +28,7 @@
 #include "usb_driver_check.h"
 #include "winusb_instruments.h"
 #include "xinput_state.h"
+#include "src/app_folder.h"
 
 namespace band3::input {
 
@@ -92,7 +93,7 @@ void SaveCapture(const HidCapture& capture) {
                   capture.product, stamp);
 
     std::error_code ec;
-    const auto dir = rex::platform::GetExecutableFolder() / "logs";
+    const auto dir = band3::AppFolder() / "logs";
     std::filesystem::create_directories(dir, ec);
     const auto path = dir / name;
     std::ofstream file(path, std::ios::binary);

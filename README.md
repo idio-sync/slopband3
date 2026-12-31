@@ -53,6 +53,8 @@ see [Building](docs/building.md).
 - Open and tap notes from Clone Hero, YARG, and Guitar Hero charts on guitar and bass
   ([experimental](docs/settings.md#open-and-tap-notes-experimental), in Settings > Gameplay)
 - Rock Band 3 Deluxe support and built-in RB3Enhanced features
+- Touch controls: tap the notes on the highway, with no strumming ([experimental](docs/android.md),
+  made for the Android version, which hasn't been tried on a phone yet)
 - Mouse and keyboard in menus: point and click, and type on the song list to search
 - Forced venue, song speed, and highway speed
 - Music videos as the venue background, found, downloaded, and synced automatically
@@ -149,6 +151,7 @@ see [Building](docs/building.md).
 | [Integrations](docs/integrations.md) | Stage Kits, web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
 | [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |
+| [Android](docs/android.md) | experimental: building and installing the app, touch controls, what's missing |
 | [Building](docs/building.md) | building on Windows and Linux, tests, profiling |
 | [band3 and milo-native-engine](docs/milo-native-engine.md) | how band3 compares to the other native Rock Band 3 project |
 
