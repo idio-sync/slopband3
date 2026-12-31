@@ -1,6 +1,7 @@
 #include "config.h"
 #include "settings.h"
 #include "paths.h"
+#include "src/app_folder.h"
 #include "ThirdParty/inih/INIReader.h"
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
@@ -17,7 +18,6 @@
 #include <cstdlib>
 
 #include "process_info.h"
-#include "src/app_folder.h"
 #endif
 
 namespace band3 {
