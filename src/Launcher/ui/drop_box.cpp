@@ -21,7 +21,7 @@ void DropBox::Sync(std::optional<content::drop::Question> question, const Use& u
     box.title = question->text.title;
     box.lines = {question->text.line, question->text.detail};
     box.options.assign(std::begin(content::drop::kReplies), std::end(content::drop::kReplies));
-    if (question->folders.size() > 1) box.options[0] = "Use these folders where they are";
+    if (question->folders.size() > 1) box.options[0] = "Use these folders in place";
     box.cancel = 2;
     box.chosen = [id = question->id, folders = std::move(question->folders), use](int choice) {
         const auto reply = content::drop::Reply(choice);

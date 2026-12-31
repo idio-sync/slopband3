@@ -29,7 +29,7 @@ struct Question {
     Message text;
 };
 enum class Reply { kUse, kCopy, kCancel };
-inline constexpr const char* kReplies[] = {"Use this folder where it is", "Copy the songs", "Cancel"};
+inline constexpr const char* kReplies[] = {"Use this folder in place", "Copy songs", "Cancel"};
 // the first question waiting; none during a song. It stays until it's answered
 std::optional<Question> Pending();
 // `used`, with kUse: what came of adding the folders to the settings, "" or why

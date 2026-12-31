@@ -438,7 +438,7 @@ TEST_CASE("the messages, for none, one and many") {
     CHECK(ResultMessage(many, Conversion::kRunning).line ==
           "Added 12 songs: One, Two, Three and 9 more. 2 were already in your library.");
     CHECK(ResultMessage({.added = 2, .versions = 1, .names = {"A", "B"}}, Conversion::kRunning).line ==
-          "Added 2 songs: A and B. 1 is another version of a song you have, so it was left out.");
+          "Added 2 songs: A and B. 1 skipped (another version is already in your library).");
 
     CHECK(ResultMessage({.already = 1}, Conversion::kRunning).line == "That song is already in your library.");
     CHECK(ResultMessage({.already = 3}, Conversion::kRunning).line == "Those 3 songs are already in your library.");
@@ -447,14 +447,14 @@ TEST_CASE("the messages, for none, one and many") {
 
     const Report hero{.converting = 1, .names = {"Song"}};
     CHECK(ResultMessage(hero, Conversion::kRunning).line ==
-          "Added 1 Clone Hero song: Song. It's being converted, and in the Music Library after that.");
+          "Added 1 Clone Hero song: Song. Converting in the background; it'll appear in the Music Library when ready.");
     CHECK(ResultMessage(hero, Conversion::kAtStart).line ==
           "Added 1 Clone Hero song: Song. It'll be converted when the game starts.");
     CHECK(ResultMessage({.converting = 2, .names = {"A", "B"}}, Conversion::kNeedsAnswer).line ==
-          "Added 2 Clone Hero songs: A and B. They need converting first: say yes to its one-time download in "
+          "Added 2 Clone Hero songs: A and B. Needs conversion first -- accept the one-time converter download in "
           "Settings > Content Import.");
     CHECK(ResultMessage({.added = 1, .converting = 1, .names = {"A", "B"}}, Conversion::kPaused).line ==
-          "Added 2 songs: A and B. 1 Clone Hero song is among them. It waits: converting is paused in Settings > "
+          "Added 2 songs: A and B. 1 Clone Hero song is among them. Waiting -- conversion is paused in Settings > "
           "Content Import.");
 
     const Message some = ResultMessage({.added = 1, .names = {"A"}, .failed = 1, .problems = {"b: it can't be read"}},
@@ -465,40 +465,40 @@ TEST_CASE("the messages, for none, one and many") {
     CHECK(some.problem);
 
     const Message room = ResultMessage({.failed = 2, .missing = uint64_t{3} << 29}, Conversion::kRunning);
-    CHECK(room.line == "There isn't room for them: the drive with your songs folder needs 1.5 GB more free space.");
+    CHECK(room.line == "Not enough disk space for them: your songs drive needs 1.5 GB more free space.");
 
     const Message none = ResultMessage({.nothing_in = {"photo.jpg"}}, Conversion::kRunning);
     CHECK(none.title == "No songs added");
     CHECK(none.line == "No songs were found in photo.jpg.");
     CHECK(none.problem);
     CHECK(ResultMessage({.others = {{Other::kArchive, "a.rar"}}}, Conversion::kRunning).line ==
-          "a.rar has to be extracted first. Then drop the songs in it here.");
+          "a.rar needs to be extracted first, then drop the songs here.");
     CHECK(ResultMessage({.others = {{Other::kSave, "save"}}}, Conversion::kRunning).line ==
-          "save is a save. Settings > Game > Profile > Import Xbox 360 save takes it.");
+          "save is a save file. Use Settings > Game > Profile > Import Xbox 360 save.");
     CHECK(ResultMessage({.no_folder = true}, Conversion::kRunning).line ==
-          "band3 has no songs folder to put them in. Choose one in Settings > Game.");
+          "No songs folder is set. Choose one in Settings > Game.");
 }
 
 TEST_CASE("the question names what was dropped") {
-    CHECK(AskMessage({fs::path("x") / "Customs"}, true).line == "Customs is a big folder of songs.");
-    CHECK(AskMessage({"a", "b"}, true).line == "You dropped 2 big folders of songs.");
+    CHECK(AskMessage({fs::path("x") / "Customs"}, true).line == "Customs is a large folder of songs.");
+    CHECK(AskMessage({"a", "b"}, true).line == "You dropped 2 large song folders.");
 #ifdef _WIN32
-    CHECK(AskMessage({"D:\\"}, true).line == "D:\\ is a whole drive.");
+    CHECK(AskMessage({"D:\\"}, true).line == "D:\\ is an entire drive.");
 #else
-    CHECK(AskMessage({"/"}, true).line == "/ is a whole drive.");
+    CHECK(AskMessage({"/"}, true).line == "/ is an entire drive.");
 #endif
 }
 
 TEST_CASE("a folder used where it is says when its songs come") {
     CHECK(UsedMessage({fs::path("Customs")}, false).line ==
-          "Customs is one of your song folders now. Its songs are there when the game starts.");
+          "Customs was added to your song folders. Its songs will appear when the game starts.");
     // by its name: a long path would be cut before it
     const fs::path deep = fs::temp_directory_path() / std::string(80, 'x') / "Customs";
-    CHECK(UsedMessage({deep}, false).line.starts_with("Customs is one of"));
-    CHECK(UsedMessage({deep / ""}, false).line.starts_with("Customs is one of"));
-    CHECK(UsedMessage({deep.root_path()}, false).line.starts_with(deep.root_path().string() + " is one of"));
+    CHECK(UsedMessage({deep}, false).line.starts_with("Customs was added"));
+    CHECK(UsedMessage({deep / ""}, false).line.starts_with("Customs was added"));
+    CHECK(UsedMessage({deep.root_path()}, false).line.starts_with(deep.root_path().string() + " was added"));
     CHECK(UsedMessage({"a", "b"}, true).line ==
-          "2 folders are among your song folders now. Their songs are there the next time band3 starts.");
+          "2 folders were added to your song folders. Their songs will appear next time band3 starts.");
 }
 
 TEST_CASE("one gesture's files are one drop") {

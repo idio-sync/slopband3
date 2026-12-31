@@ -742,21 +742,18 @@ REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 0, "Band3/Controllers",
     .range(0, 60);
 
 REXCVAR_DEFINE_BOOL(gamepad_two_lanes, false, "Band3/Controllers",
-    "Experimental: guitar and bass on two lanes for a gamepad or the keyboard playing as a "
-    "guitar, as in Rock Band Blitz. The d-pad or the left stick plays the left lane and A, B, X "
-    "or Y the right one, with no strumming; a chord is both. The right stick plays the right "
-    "lane too when gamepad_whammy isn't on it. Every note of the difficulty picked stays, and "
-    "players on instruments keep their five lanes. A song played with it saves no scores. Not "
-    "while the band is online. Applies to songs loaded afterwards");
+    "Experimental: plays guitar and bass on two lanes on a gamepad or keyboard, like Rock Band "
+    "Blitz. The d-pad or left stick plays the left lane and A, B, X, or Y plays the right lane, "
+    "with no strumming (both together for chords). The right stick also plays the right lane "
+    "when gamepad_whammy isn't bound to it. Keeps all notes for the selected difficulty; real "
+    "instruments keep five lanes. Scores aren't saved; disabled online. Applies next song");
 
 REXCVAR_DEFINE_BOOL(gamepad_blitz, false, "Band3/Controllers",
-    "Experimental: one player alone in Quickplay, on guitar or bass with a gamepad or the "
-    "keyboard playing as a guitar, plays the song's drums, bass, guitar and keys, as in Rock "
-    "Band Blitz. LB and RB change parts, each part has a multiplier of its own, and at each "
-    "checkpoint the lowest one decides how high they can all go next. The notes are on two "
-    "lanes, as with gamepad_two_lanes, which needn't be on. Nobody can fail, there are no "
-    "solos, and the song saves no scores. Not while the band is online. Applies to songs "
-    "loaded afterwards");
+    "Experimental: solo Rock Band Blitz-style mode in Quickplay on guitar or bass with a gamepad "
+    "or keyboard. Play drums, bass, guitar, and keys on two lanes (gamepad_two_lanes doesn't "
+    "need to be on), switching parts with LB and RB. Each part has its own multiplier, and the "
+    "lowest part at each checkpoint sets the next cap. No failing, no solos, no saved scores; "
+    "disabled online. Applies next song");
 
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
@@ -784,26 +781,25 @@ REXCVAR_DEFINE_BOOL(mouse_menus, true, "Band3/Controllers",
     "Off during songs, where A and B are frets");
 
 REXCVAR_DEFINE_BOOL(touch_controls, band3::settings::kDefaultTouchControls, "Band3/Controllers",
-    "Play on a touch screen: in a song, tap where the notes arrive on the highway to play "
-    "them, with no strumming, and in the menus tap to select. Plays as player 1's instrument "
-    "(touch_instrument). On by default in the Android version, off elsewhere. One highway "
-    "only: with two or more players' highways on screen, use touch_layout's wide");
+    "Play on a touch screen: tap notes as they reach the strike line (no strumming), and tap "
+    "menus to select. Plays as player 1's instrument (touch_instrument). On by default on "
+    "Android, off elsewhere. With two or more highways on screen, use touch_layout = wide");
 
 REXCVAR_DEFINE_STRING(touch_instrument, "guitar", "Band3/Controllers",
-    "What the touch screen plays as with touch_controls: guitar, for guitar and bass; drums, "
-    "for the four pads and the kick; keys, for five-lane keys. The button at the top of the "
-    "menus changes it too. Pro parts can't be played by touch")
+    "Instrument played by touch with touch_controls: guitar (guitar and bass), drums (four pads "
+    "and kick), or keys (five-lane keys). Can also be switched from the button at the top of "
+    "menus. Pro parts aren't supported by touch")
     .allowed({"guitar", "drums", "keys"});
 
 REXCVAR_DEFINE_STRING(touch_layout, "highway", "Band3/Controllers",
-    "Where the lanes are touched with touch_controls: highway, on the highway itself, where "
-    "the gems cross the strike line; wide, across the bottom of the whole screen, which gives "
-    "small screens and any camera or number of highways bigger targets")
+    "Touch target layout with touch_controls: highway taps directly where notes cross the strike "
+    "line; wide places larger targets across the bottom of the screen for smaller screens or "
+    "multi-highway views")
     .allowed({"highway", "wide"});
 
 REXCVAR_DEFINE_BOOL(touch_guides, true, "Band3/Controllers",
-    "Outline the lanes' touch targets during songs with touch_controls. Off, a lane shows "
-    "only while it's touched");
+    "Draw outlines around touch lanes during songs with touch_controls. When off, lanes only "
+    "appear while touched");
 
 REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",
     "Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock "

@@ -947,20 +947,21 @@ constexpr Setting kSettings[] = {
               "+ LB for Instrument Lab)."},
     {.cvar = "touch_controls", .category = kControllers, .section = "Touch screen",
      .label = "Touch controls", .widget = kCheckbox,
-     .about = "Tap notes where they reach the bottom of the highway to play them, without "
-              "strumming. In menus, tap to select. Plays as player 1."},
+     .about = "Tap notes as they hit the bottom of the highway (no strumming). In menus, tap to "
+              "select. Plays as player 1."},
     {.cvar = "touch_instrument", .category = kControllers, .section = "Touch screen",
      .label = "Touch instrument", .widget = kCombo, .choices = kTouchInstruments,
      .shown_when = kWithTouch,
-     .about = "Pro parts can't be played by touch."},
+     .about = "Instrument played by touch (Pro parts aren't supported)."},
     {.cvar = "touch_layout", .category = kControllers, .section = "Touch screen",
      .label = "Touch lanes", .widget = kCombo, .choices = kTouchLayouts,
      .shown_when = kWithTouch,
-     .about = "Tap on the highway itself, or on bigger lanes across the bottom of the screen. "
-              "Use the bigger ones with two or more highways."},
+     .about = "Tap directly on the highway, or use wider lanes across the bottom of the screen "
+              "(recommended with two or more highways)."},
     {.cvar = "touch_guides", .category = kControllers, .section = "Touch screen",
      .label = "Show lane outlines", .widget = kCheckbox, .shown_when = kWithTouch,
-     .about = "When off, a lane shows only while it's touched."},
+     .about = "Draws outlines around touch lanes during songs. When off, lanes only appear while "
+              "touched."},
     {.cvar = "gamepad_auto_strum", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum", .widget = kCheckbox, .shown_when = kAsGuitar,
      .about = "Strums automatically whenever you press a fret on a gamepad or keyboard. "
@@ -972,14 +973,14 @@ constexpr Setting kSettings[] = {
               "drop fast notes)."},
     {.cvar = "gamepad_two_lanes", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Two lanes (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
-     .about = "Plays guitar and bass on two lanes like Rock Band Blitz: d-pad for left, A/B/X/Y "
-              "for right, no strumming. Scores aren't saved. Real guitars aren't affected. "
+     .about = "Plays guitar and bass on two lanes like Rock Band Blitz (d-pad for left, A/B/X/Y "
+              "for right, no strumming). Scores aren't saved; real guitars are unaffected. "
               "Disabled online. Applies next song."},
     {.cvar = "gamepad_blitz", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Blitz (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
-     .about = "Play every instrument by yourself, like Rock Band Blitz: LB and RB switch between "
-              "drums, bass, guitar and keys, each with its own multiplier. For one player in "
-              "Quickplay on guitar or bass. Scores aren't saved. Applies next song."},
+     .about = "Solo Rock Band Blitz-style mode on guitar or bass: LB/RB switches between drums, "
+              "bass, guitar, and keys, each with its own multiplier. Quickplay only; scores "
+              "aren't saved. Applies next song."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,

@@ -54,19 +54,18 @@ std::string ConversionLine(Conversion conversion, bool one) {
     const std::string they = one ? "It" : "They";
     switch (conversion) {
         case Conversion::kRunning:
-            return (one ? "It's" : "They're") + std::string(" being converted, and in the Music Library after that.");
+            return "Converting in the background; " + std::string(one ? "it'll" : "they'll") +
+                   " appear in the Music Library when ready.";
         case Conversion::kAtStart:
             return they + "'ll be converted when the game starts.";
         case Conversion::kPaused:
-            return they + (one ? " waits" : " wait") + ": converting is paused in Settings > Content Import.";
+            return "Waiting -- conversion is paused in Settings > Content Import.";
         case Conversion::kNeedsAnswer:
-            return they + (one ? " needs" : " need") +
-                   " converting first: say yes to its one-time download in Settings > Content Import.";
+            return "Needs conversion first -- accept the one-time converter download in Settings > Content Import.";
         case Conversion::kDeclined:
-            return they + (one ? " needs" : " need") +
-                   " a converter you said no to downloading. You can change that in Settings > Content Import.";
+            return "Needs the converter you declined to download. You can enable it in Settings > Content Import.";
         case Conversion::kUnsupported:
-            return "But band3 can't convert " + std::string(one ? "it" : "them") + " here.";
+            return "band3 can't convert " + std::string(one ? "it" : "them") + " on this platform.";
     }
     return {};
 }
@@ -75,17 +74,17 @@ std::string OtherLine(Other other, const std::string& name) {
     const std::string shown = Shown(name);
     switch (other) {
         case Other::kArchive:
-            return shown + " has to be extracted first. Then drop the songs in it here.";
+            return shown + " needs to be extracted first, then drop the songs here.";
         case Other::kGameVersion:
-            return shown + " is part of the game, not songs. Add it on the launcher's Game Version screen.";
+            return shown + " is a game update or mod, not songs. Add it on the launcher's Game Version screen.";
         case Other::kDiscImage:
-            return shown + " is a disc image, not songs. Choose it on the launcher's Find Game screen.";
+            return shown + " is a disc image, not songs. Select it on the launcher's Find Game screen.";
         case Other::kSave:
-            return shown + " is a save. Settings > Game > Profile > Import Xbox 360 save takes it.";
+            return shown + " is a save file. Use Settings > Game > Profile > Import Xbox 360 save.";
         case Other::kPs3:
-            return shown + " is for PS3. band3 reads the Xbox 360 version of a song.";
+            return shown + " is for PS3. band3 uses Xbox 360 song packages.";
         case Other::kWii:
-            return shown + " is for Wii. band3 reads the Xbox 360 version of a song.";
+            return shown + " is for Wii. band3 uses Xbox 360 song packages.";
     }
     return {};
 }
@@ -111,7 +110,7 @@ Message ResultMessage(const Report& report, Conversion conversion) {
     const size_t taken = report.added + report.converting;
     if (report.no_folder) {
         message.title = "No songs added";
-        message.line = "band3 has no songs folder to put them in. Choose one in Settings > Game.";
+        message.line = "No songs folder is set. Choose one in Settings > Game.";
         message.problem = true;
         return message;
     }
@@ -131,8 +130,8 @@ Message ResultMessage(const Report& report, Conversion conversion) {
         }
         if (report.versions) {
             Say(message.line, std::to_string(report.versions) +
-                                  (report.versions == 1 ? " is another version of a song you have, so it was left out."
-                                                        : " are other versions of songs you have, so they were left out."));
+                                  (report.versions == 1 ? " skipped (another version is already in your library)."
+                                                        : " skipped (other versions are already in your library)."));
         }
     } else {
         message.title = "No songs added";
@@ -148,16 +147,16 @@ Message ResultMessage(const Report& report, Conversion conversion) {
         }
     }
     if (report.missing) {
-        Say(message.line, "There isn't room for " + std::string(taken ? "the rest" : "them") + ": the drive with your songs folder needs " +
+        Say(message.line, "Not enough disk space for " + std::string(taken ? "the rest" : "them") + ": your songs drive needs " +
                               Size(report.missing) + " more free space.");
     } else if (report.failed) {
         Say(message.line, Songs(report.failed) + " couldn't be added.");
     }
     if (!report.problems.empty()) {
         message.detail = report.problems.front() + ".";
-        if (!song_zip::IsUtf8(message.detail)) message.detail = "The log says why.";
+        if (!song_zip::IsUtf8(message.detail)) message.detail = "See the log for details.";
         const size_t more = report.problems.size() - 1;
-        if (more) Say(message.detail, std::to_string(more) + (more == 1 ? " more problem is" : " more problems are") + " in the log.");
+        if (more) Say(message.detail, std::to_string(more) + (more == 1 ? " more error is" : " more errors are") + " in the log.");
     }
     // what wasn't songs: the news when there's none, else an aside
     std::string rest;
@@ -165,7 +164,7 @@ Message ResultMessage(const Report& report, Conversion conversion) {
     if (report.nothing_in.size() == 1) {
         Say(rest, "No songs were found in " + Shown(report.nothing_in.front()) + ".");
     } else if (!report.nothing_in.empty()) {
-        Say(rest, "No songs were found in " + std::to_string(report.nothing_in.size()) + " of the things you dropped.");
+        Say(rest, "No songs were found in " + std::to_string(report.nothing_in.size()) + " dropped items.");
     }
     if (message.line.empty()) {
         message.line = rest.empty() ? message.detail : rest;
@@ -179,7 +178,7 @@ Message ResultMessage(const Report& report, Conversion conversion) {
 }
 
 Message StartMessage() {
-    return {.title = "Adding songs", .line = "Looking through what you dropped and copying its songs. You can play on."};
+    return {.title = "Adding songs", .line = "Scanning dropped files and copying songs. You can keep playing."};
 }
 
 Message AskMessage(const std::vector<fs::path>& folders, bool in_game) {
@@ -188,27 +187,27 @@ Message AskMessage(const std::vector<fs::path>& folders, bool in_game) {
     if (folders.empty()) return message;
     const fs::path& first = folders.front();
     if (folders.size() > 1) {
-        message.line = "You dropped " + std::to_string(folders.size()) + " big folders of songs.";
+        message.line = "You dropped " + std::to_string(folders.size()) + " large song folders.";
     } else if (IsDriveRoot(first)) {
-        message.line = FolderName(first) + " is a whole drive.";
+        message.line = FolderName(first) + " is an entire drive.";
     } else {
-        message.line = FolderName(first) + " is a big folder of songs.";
+        message.line = FolderName(first) + " is a large folder of songs.";
     }
     const bool one = folders.size() == 1;
-    message.detail = "band3 can use " + std::string(one ? "it where it is" : "them where they are") +
-                     (in_game ? ", from the next time it starts" : "") +
-                     ". Or it can copy the songs to your songs folder" + (in_game ? " now" : "") +
-                     ", which takes time and as much space again.";
+    message.detail = "band3 can use " + std::string(one ? "this folder in place" : "these folders in place") +
+                     (in_game ? " starting next launch" : "") +
+                     ", or copy the songs into your songs folder" + (in_game ? " now" : "") +
+                     " (takes time and extra disk space).";
     return message;
 }
 
 Message UsedMessage(const std::vector<fs::path>& folders, bool in_game) {
     const bool one = folders.size() == 1;
     return {.title = one ? "Folder added" : "Folders added",
-            .line = (one ? FolderName(folders.front()) + " is one of your song folders now. Its"
-                         : std::to_string(folders.size()) + " folders are among your song folders now. Their") +
-                    std::string(" songs are there ") +
-                    (in_game ? "the next time band3 starts." : "when the game starts.")};
+            .line = (one ? FolderName(folders.front()) + " was added to your song folders. Its"
+                         : std::to_string(folders.size()) + " folders were added to your song folders. Their") +
+                    std::string(" songs will appear ") +
+                    (in_game ? "next time band3 starts." : "when the game starts.")};
 }
 
 }

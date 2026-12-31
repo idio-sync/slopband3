@@ -22,19 +22,19 @@ std::string Numbers(const cal::Lag& lag) {
 // "after this song", for a preset that waits
 std::string When(cal::Hold hold) {
     switch (hold) {
-    case cal::Hold::kStarting: return "once the main menu is up";
+    case cal::Hold::kStarting: return "once the main menu opens";
     case cal::Hold::kSong: return "after this song";
-    case cal::Hold::kCalibrating: return "when you leave the game's calibration";
+    case cal::Hold::kCalibrating: return "after you finish calibrating";
     case cal::Hold::kNone: break;
     }
     return "in a moment";
 }
 
-// "Headphones, on LG TV, with the CRT output on"; empty when none is known
+// "Headphones, LG TV, CRT output"; empty when none is known
 std::string SetupText(const cal::Setup& setup) {
     std::string out = setup.audio_device;
-    if (!setup.display.empty()) out += (out.empty() ? "the display " : ", on ") + setup.display;
-    if (setup.crt) out += out.empty() ? "the CRT output on" : ", with the CRT output on";
+    if (!setup.display.empty()) out += (out.empty() ? "" : ", ") + setup.display;
+    if (setup.crt) out += out.empty() ? "CRT output" : ", CRT output";
     return out;
 }
 
@@ -105,7 +105,7 @@ bool CalibrationScreen::CanRead() {
 void CalibrationScreen::AskName(std::string title, std::string text, bool suggested, std::optional<size_t> except,
                                 std::function<void(const std::string&)> named) {
     text_.Show(TextEntry{.title = title,
-                         .description = "Such as what you play through: Headphones, TV.",
+                         .description = "For example: Headphones, Living Room TV, Receiver.",
                          .text = std::move(text),
                          .selected = suggested,
                          .max_length = cal::kMaxNameLength});
@@ -118,7 +118,7 @@ void CalibrationScreen::AskName(std::string title, std::string text, bool sugges
             named(name);
             return;
         }
-        ShowBox(Box{.title = "Another name",
+        ShowBox(Box{.title = "Choose another name",
                     .lines = {problem},
                     .options = {"Try again", "Cancel"},
                     .cancel = 1,
@@ -190,10 +190,10 @@ void CalibrationScreen::OpenPreset(size_t index) {
         does.push_back(std::move(action));
     };
     box.lines.push_back(Numbers(cal::Shown(preset.lag, game_.platform)));
-    if (!same) box.lines.push_back("Now: " + Numbers(cal::Shown(game_.Current(), game_.platform)));
+    if (!same) box.lines.push_back("Current: " + Numbers(cal::Shown(game_.Current(), game_.platform)));
     if (pending) {
         box.lines.push_back("Applies " + When(hold) + ".");
-        add("Don't switch", [this] { host_.cancel(); });
+        add("Cancel switch", [this] { host_.cancel(); });
     } else if (!same) {
         if (hold != cal::Hold::kNone) box.lines.push_back("Applies " + When(hold) + ".");
         add("Use", [this, preset] { host_.use(preset); });
@@ -201,7 +201,7 @@ void CalibrationScreen::OpenPreset(size_t index) {
         // in use, with another picked for later: this one stays
         add("Keep using", [this] { host_.cancel(); });
     }
-    if (!same) add("Update to current numbers", [this, index] { Update(index); });
+    if (!same) add("Update with current calibration", [this, index] { Update(index); });
     add("Rename", [this, index] { Rename(index); });
     add("Delete", [this, index] { Delete(index); });
     add("Cancel", [] {});
@@ -274,13 +274,13 @@ void CalibrationScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     ui::DrawStrip(dl, page.At(0, 96), page.At(890, 132), skin_);
     std::string strip;
     if (!game_.ready) {
-        strip = "The game is still starting";
+        strip = "Game is still starting";
     } else {
-        strip = "Now: " + Numbers(cal::Shown(current, game_.platform));
+        strip = "Current: " + Numbers(cal::Shown(current, game_.platform));
         const auto in_use = std::ranges::find_if(
             store.presets, [&](const cal::Preset& p) { return cal::Same(p.lag, current); });
         if (in_use != store.presets.end()) strip += " - " + in_use->name;
-        else if (!store.presets.empty()) strip += " - not one of your presets";
+        else if (!store.presets.empty()) strip += " - custom (unsaved)";
     }
     PaintText(dl, page.At(40, 100), kCaps(text::kStrip), color::kStripText, strip, Px(840));
 
@@ -349,7 +349,7 @@ void CalibrationScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     }
     if (store.presets.empty()) {
         PaintText(dl, page.At(kLeft + 20, kTop + kRowPitch + 14), kPlain(text::kBody), color::kBody,
-                  "No presets yet. Run the game's own calibration (Options) first, then save it here.", Px(820));
+                  "No presets yet. Calibrate in Rock Band 3's Options menu first, then save it here.", Px(820));
     }
 
     DrawPanel(dl, page);
@@ -414,11 +414,10 @@ void CalibrationScreen::DrawPanel(ImDrawList* dl, const Page& page) {
             kv("Video", cal::LagText(shown.video), color::kText);
             y += 10;
         }
-        para("Saves the game's audio and video lag under a name, so you can switch back to it without "
-             "calibrating again.",
+        para("Saves the current audio and video calibration under a name so you can switch back anytime.",
              color::kBody);
         if (const std::string now = SetupText(setup_); !now.empty()) {
-            para("It's saved for what you play through now: " + now + ".", color::kMuted);
+            para("Linked to your current setup: " + now + ".", color::kMuted);
         }
         return;
     }
@@ -432,18 +431,18 @@ void CalibrationScreen::DrawPanel(ImDrawList* dl, const Page& page) {
     if (game_.pending == preset.name) {
         para("Applies " + When(cal::HoldFor(game_)) + ".", color::kWarn);
     } else if (in_use) {
-        para("In use now.", color::kGood);
+        para("Active now.", color::kGood);
     }
     const auto match = cal::Matching(store, setup_);
     if (match == size_t(selected_)) {
-        para(in_use ? "It matches what you play through now." : "It matches what you play through now, but isn't in use.",
+        para(in_use ? "Matches your current setup." : "Matches your current setup, but isn't active.",
              in_use ? color::kBody : color::kYellow);
     }
     if (const std::string saved = SetupText(preset.setup); !saved.empty()) {
-        para("Saved with " + saved + ".", color::kMuted);
+        para("Saved for " + saved + ".", color::kMuted);
     }
     if (!game_.pending && !in_use && game_.in_song) {
-        para("With a song on, a preset you pick applies after it.", color::kMuted);
+        para("Switching presets during a song takes effect once the song finishes.", color::kMuted);
     }
 }
 
