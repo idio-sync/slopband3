@@ -21,6 +21,7 @@
 #include "src/Game/guest_layout.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/two_lanes.h"
 #include "src/Net/online_hooks.h"
 #include "src/settings.h"
 
@@ -341,6 +342,7 @@ uint32_t CloneTrack(PPCContext& ctx, uint8_t* base, uint32_t song_data, uint32_t
         own.push_back({list, index, Load32(base, slot)});
         REX_STORE_U32(slot, VectorAt(base, song_data, list, source));
     }
+    band3::two_lanes::OnTrackCloned(base, song_data, source, index);
     return index;
 }
 
@@ -406,6 +408,7 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
 // track is handed out yet
 extern "C" REX_FUNC(SongData__PostLoad) {
     g_shared_part = false;
+    band3::two_lanes::ForgetSong();
     if (SharingOn()) CloneTracksForPlayers(ctx, base);
     __imp__SongData__PostLoad(ctx, base);
 }
@@ -675,6 +678,7 @@ extern "C" REX_FUNC(PlayerTrackConfigList__ProcessConfig_8276FB98) {
     const bool cloned = SharingOn() && CloneTrackForJoiner(ctx, base, list, ctx.r4.u32);
     __imp__PlayerTrackConfigList__ProcessConfig_8276FB98(ctx, base);
     if (cloned) RegisterClone(ctx, base, list);
+    band3::two_lanes::OnPlayerJoined(ctx, base);
 }
 
 // The strikeline (smasher plate): GemTrackResourceManager's pool has one per
@@ -1000,7 +1004,8 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 //
 // A song where players shared a part saves nothing to the profile or online: its
 // band score and stars aren't comparable to a band's like any other's. Nor does
-// a head-to-head song, whatever its tracks: it isn't a band's at all. The
+// a head-to-head song, whatever its tracks: it isn't a band's at all; nor one with
+// a player on two lanes (two_lanes.cpp), whose chart is an easier one. The
 // results screen still shows it, and band3's score history keeps its runs,
 // marked. MetaPerformer::TriggerSongCompletion and CompleteSong run as ever (tour
 // reads their gig data, score history hooks them); what they'd write is skipped.
@@ -1008,8 +1013,10 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
 
 namespace {
-// the song saves nothing: a shared part, or head to head
-bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
+// the song saves nothing: a shared part, head to head, or a player on two lanes
+bool SavesBlocked() {
+    return g_shared_part || band3::head_to_head::Active() || band3::two_lanes::SongHasTwoLanes();
+}
 }  // namespace
 
 bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
@@ -1048,7 +1055,8 @@ extern "C" void __imp__AccomplishmentManager__HandleSetlistCompleted(PPCContext&
 // part scores in the profile and their upload (RecordScore)
 extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
     if (SavesBlocked()) {
-        REXLOG_INFO("duplicate_parts: a song with a shared part (or head to head) saves no scores");
+        REXLOG_INFO("duplicate_parts: a song with a shared part, a player on two lanes or head to "
+                    "head saves no scores");
         ctx.r3.u64 = 0;
         return;
     }

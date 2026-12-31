@@ -948,6 +948,11 @@ constexpr Setting kSettings[] = {
      .shown_when = kWithAutoStrum,
      .about = "Delay before auto-strumming (0 ms recommended, even for chords; higher values can "
               "drop fast notes)."},
+    {.cvar = "gamepad_two_lanes", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Two lanes (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
+     .about = "Plays guitar and bass on two lanes like Rock Band Blitz: d-pad for left, A/B/X/Y "
+              "for right, no strumming. Scores aren't saved. Real guitars aren't affected. "
+              "Disabled online. Applies next song."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,

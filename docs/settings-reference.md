@@ -284,6 +284,7 @@ Behind Audio's **Song mix**. Adjust volume levels for each part of a song's reco
 |---|---|---|---|
 | `gamepad_auto_strum`<br>Auto-strum | `false` | `true`, `false` | Strum for a gamepad or the keyboard playing as a guitar: each fret pressed in a song is strummed, so the frets alone play the notes. The strum buttons still strum too |
 | `gamepad_strum_delay_ms`<br>Auto-strum delay | `0` | `0` to `60` (ms) | How long gamepad_auto_strum waits after a fret before it strums, in ms. 0, at once, suits chords too: the game gives a strummed chord's frets time to come down. A delay makes the notes late, and fast ones are missed |
+| `gamepad_two_lanes`<br>Two lanes (experimental) | `false` | `true`, `false` | Experimental: guitar and bass on two lanes for a gamepad or the keyboard playing as a guitar, as in Rock Band Blitz. The d-pad or the left stick plays the left lane and A, B, X or Y the right one, with no strumming; a chord is both. The right stick plays the right lane too when gamepad_whammy isn't on it. Every note of the difficulty picked stays, and players on instruments keep their five lanes. A song played with it saves no scores. Not while the band is online. Applies to songs loaded afterwards |
 
 ### Keyboard
 

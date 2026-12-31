@@ -11,11 +11,13 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/Modifiers.h"
+#include "src/Game/guest_layout.h"
 #include "src/History/score_history.h"
 #include "src/Hooks/casual_timing.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/speed.h"
+#include "src/Hooks/two_lanes.h"
 #include "src/Net/lan_play.h"
 #include "src/Test/test_server.h"
 #include "src/config.h"
@@ -230,6 +232,11 @@ std::vector<history::Run> ReadRuns(PPCContext& ctx, uint8_t* base, uint32_t meta
         history::Run run;
         run.autoplay = cheating || (CallVirtual(ctx, base, player, kPlayerVtable_IsAutoplay) & 0xFF);
         if (run.autoplay && !harness) continue;
+        // two lanes: an easier chart than the part's, so not a run of it
+        if (band3::two_lanes::OnTwoLanes(
+                static_cast<int32_t>(Load32(base, player + band3::guest::kPlayerTrack)))) {
+            continue;
+        }
         run.shared_part = band3::duplicate_parts::SongHasSharedPart();
         if (h2h != band3::head_to_head::Kind::kNone) {
             run.head_to_head = band3::head_to_head::ModeName(h2h);

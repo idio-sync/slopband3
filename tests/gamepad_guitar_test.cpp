@@ -328,3 +328,109 @@ TEST_CASE("a guitar that doesn't say it's one keeps its own bar, which rests at 
     CHECK(read(32767, true) == 32767);
     CHECK(read(-32768, true) == -32768);
 }
+
+namespace {
+
+GamepadGuitar::Settings TwoLanes(PadWhammy whammy = PadWhammy::kRightStickX) {
+    return {.whammy = whammy, .two_lanes = true};
+}
+constexpr uint16_t kLeftLane = kFrets[kLeftLaneFret];
+constexpr uint16_t kRightLane = kFrets[kRightLaneFret];
+constexpr uint16_t kBothLanes = kLeftLane | kRightLane;
+
+}
+
+TEST_CASE("two lanes: any way on the d-pad is the left one, any face button the right one") {
+    for (const uint16_t button : {xbox::kDpadUp, xbox::kDpadDown, xbox::kDpadLeft, xbox::kDpadRight}) {
+        CHECK(Strums(TwoLanes(), 400, [&](int) { return Pad(button); }) ==
+              std::vector<Strum>{{0, kLeftLane}});
+    }
+    for (const uint16_t button : {xbox::kButtonA, xbox::kButtonB, xbox::kButtonX, xbox::kButtonY}) {
+        CHECK(Strums(TwoLanes(), 400, [&](int) { return Pad(button); }) ==
+              std::vector<Strum>{{0, kRightLane}});
+    }
+}
+
+TEST_CASE("two lanes: LB is no lane, and Back and Start stay what they are") {
+    GamepadGuitar guitar;
+    CHECK(guitar.Read(Pad(xbox::kLeftShoulder), TwoLanes(), true, t0) == Played(0));
+    CHECK(guitar.Read(Pad(xbox::kBack | xbox::kStart), TwoLanes(), true, t0) ==
+          Played(xbox::kBack | xbox::kStart));
+}
+
+TEST_CASE("two lanes: two thumbs a few ms apart both fret, and so do quick taps") {
+    const auto held = Strums(TwoLanes(), 400, [](int ms) {
+        return Pad(static_cast<uint16_t>(xbox::kDpadLeft | (ms >= 20 ? xbox::kButtonA : 0)));
+    });
+    CHECK(held == std::vector<Strum>{{0, kLeftLane}, {20, kBothLanes}});
+    const auto tapped = Strums(TwoLanes(), 400, [](int ms) {
+        return Pad(ms < 12 ? xbox::kDpadLeft : ms >= 20 && ms < 40 ? xbox::kButtonA : 0);
+    });
+    CHECK(tapped == std::vector<Strum>{{0, kLeftLane}, {20, kBothLanes}});
+}
+
+TEST_CASE("two lanes: a lane held on is let go for the other's note, until it's pressed again") {
+    GamepadGuitar guitar;
+    const auto frets = [&](int ms, uint16_t buttons) {
+        return guitar.Read(Pad(buttons), TwoLanes(), true, t0 + std::chrono::milliseconds(ms)).buttons &
+               ~kStrums;
+    };
+    frets(0, 0);
+    CHECK(frets(4, xbox::kButtonA) == kRightLane);
+    CHECK(frets(200, xbox::kButtonA) == kRightLane);
+    CHECK(frets(204, xbox::kButtonA | xbox::kDpadLeft) == kLeftLane);
+    CHECK(frets(400, xbox::kButtonA) == 0);
+    CHECK(frets(404, 0) == 0);
+    CHECK(frets(408, xbox::kButtonA) == kRightLane);
+}
+
+TEST_CASE("two lanes: fast alternating notes each strum their own lane") {
+    // a note each 80 ms, each held into the next
+    const auto at = [](int ms) {
+        const int note = ms / 80;
+        uint16_t buttons = note % 2 ? xbox::kButtonB : xbox::kDpadDown;
+        if (note > 0 && ms % 80 < 20) buttons |= note % 2 ? xbox::kDpadDown : xbox::kButtonB;
+        return Pad(buttons);
+    };
+    CHECK(Strums(TwoLanes(), 400, at) == std::vector<Strum>{{0, kLeftLane}, {80, kRightLane},
+                                                            {160, kLeftLane}, {240, kRightLane},
+                                                            {320, kLeftLane}});
+}
+
+TEST_CASE("two lanes: two buttons of a lane can take turns") {
+    const auto at = [](int ms) {
+        return Pad(static_cast<uint16_t>(xbox::kButtonA | (ms % 120 >= 60 ? xbox::kButtonB : 0)));
+    };
+    CHECK(Strums(TwoLanes(), 240, at) ==
+          std::vector<Strum>{{0, kRightLane}, {60, kRightLane}, {180, kRightLane}});
+}
+
+TEST_CASE("two lanes: a stick plays its lane unless the whammy bar is on it") {
+    const auto pushed = [](bool right, int16_t x) {
+        return [=](int) {
+            Gamepad360 pad = Pad(0);
+            (right ? pad.thumb_rx : pad.thumb_lx) = x;
+            return pad;
+        };
+    };
+    CHECK(Strums(TwoLanes(), 200, pushed(false, -30000)) == std::vector<Strum>{{0, kLeftLane}});
+    CHECK(Strums(TwoLanes(), 200, pushed(false, 9000)).empty());
+    CHECK(Strums(TwoLanes(), 200, pushed(true, 30000)).empty());
+    CHECK(Strums(TwoLanes(PadWhammy::kRightTrigger), 200, pushed(true, 30000)) ==
+          std::vector<Strum>{{0, kRightLane}});
+    CHECK(Strums(TwoLanes(PadWhammy::kLeftStickX), 200, pushed(false, 30000)).empty());
+
+    GamepadGuitar guitar;
+    Gamepad360 pad = Pad(xbox::kButtonA);
+    pad.thumb_rx = 32767;
+    CHECK(guitar.Read(pad, TwoLanes(), true, t0).thumb_rx == 32767);
+}
+
+TEST_CASE("two lanes: what's held as a song resumes isn't strummed, and menus are as ever") {
+    GamepadGuitar guitar;
+    const Gamepad360 pad = Pad(xbox::kButtonA | xbox::kDpadLeft);
+    CHECK(guitar.Read(pad, TwoLanes(), false, t0) == pad);
+    for (int ms = 0; ms < 200; ms += 4) {
+        CHECK((guitar.Read(pad, TwoLanes(), true, t0 + std::chrono::milliseconds(ms)).buttons & kStrums) == 0);
+    }
+}

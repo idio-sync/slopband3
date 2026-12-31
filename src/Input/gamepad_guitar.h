@@ -10,9 +10,10 @@
 // buttons are the frets (gamepad_green to gamepad_orange) and the strum bar
 // (gamepad_strum_up, gamepad_strum_down), which stick or trigger is the whammy
 // bar (gamepad_whammy), and a strum pressed for the player at each fret
-// (gamepad_auto_strum). Outside a song, or with it paused, the pad is left as
-// it is, so A still selects and B still goes back whatever they fret. Kept apart from the SDK so it can be unit tested;
-// src/Hooks/input_lock.cpp feeds it the game's reads.
+// (gamepad_auto_strum), or a two-lane chart's lanes (gamepad_two_lanes).
+// Outside a song, or with it paused, the pad is left as it is, so A still
+// selects and B still goes back whatever they fret. Kept apart from the SDK so
+// it can be unit tested; src/Hooks/input_lock.cpp feeds it the game's reads.
 
 namespace band3::input {
 
@@ -47,6 +48,11 @@ using FretButtons = std::array<PadButton, kFretCount>;
 inline constexpr FretButtons kGuitarFretButtons{PadButton::kA, PadButton::kB, PadButton::kY,
                                                 PadButton::kX, PadButton::kLeftBumper};
 
+// the frets the two lanes of a two-lane chart are on (src/Hooks/two_lane_model.h),
+// green 0: red and blue
+inline constexpr int kLeftLaneFret = 1;
+inline constexpr int kRightLaneFret = 3;
+
 class GamepadGuitar {
 public:
     using Clock = std::chrono::steady_clock;
@@ -73,6 +79,10 @@ public:
     // stick rests in the middle. A right stick this far left as a song starts
     // or resumes is one: a guitar that doesn't say it's one.
     static constexpr int kBarAtRest = -32000;
+    // On two lanes, how far apart the two thumbs of a chord may land. A lane
+    // held longer than this is let go as the other is pressed, as RB3 takes the
+    // highest fret held for a single note's.
+    static constexpr Clock::duration kChordWindow = std::chrono::milliseconds(40);
 
     struct Settings {
         FretButtons frets = kGuitarFretButtons;
@@ -86,6 +96,12 @@ public:
         // itself, and judges a note late half way to the next, so a delay only
         // costs fast notes their time.
         Clock::duration strum_delay{};
+        // The player's chart is on two lanes: the d-pad and the left stick, any
+        // way, are the left one, and A, B, X, Y and the right stick the right
+        // one, each press strummed at once. The whammy bar's stick, if it's on
+        // one, isn't a lane's. The frets, strums and auto strum above don't
+        // count.
+        bool two_lanes = false;
     };
 
     // The guitar `pad` plays at `now`, for each read the game makes. A button
@@ -98,6 +114,7 @@ public:
                     Clock::time_point now);
 
 private:
+    Gamepad360 ReadTwoLanes(const Gamepad360& pad, const Settings& settings, Clock::time_point now);
     // whether `button` is held, by `down_` for a trigger or a stick
     bool Held(const Gamepad360& pad, PadButton button) const;
 
@@ -112,6 +129,14 @@ private:
     std::optional<Clock::time_point> pressed_at_;
     std::optional<Clock::time_point> strummed_at_;
     bool strum_up_ = false;
+    // on two lanes, left and right: the buttons held, when the last was
+    // pressed, and whether it's let go for the other lane though still held
+    struct Lane {
+        uint32_t held = 0;
+        std::optional<Clock::time_point> pressed_at;
+        bool dropped = false;
+    };
+    std::array<Lane, 2> lanes_;
 };
 
 }

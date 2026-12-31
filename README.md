@@ -66,6 +66,8 @@ see [Building](docs/building.md).
 - Xbox 360 instruments and gamepads
 - Gamepads and keyboard as guitars, with remappable frets/strum or auto-strum
   ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard))
+- [Two lanes](docs/instruments.md#two-lanes-experimental) (experimental): guitar and bass on a
+  gamepad's d-pad and face buttons with no strumming, like Rock Band Blitz
 - PS3, Wii, PS4, and PS5 guitars, drums, keyboards, and Pro Guitars with their USB dongles
 - Xbox One instruments (Windows)
 - Controllers natively detected as Rock Band or Guitar Hero instruments

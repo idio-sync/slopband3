@@ -738,6 +738,14 @@ REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 0, "Band3/Controllers",
     "notes late, and fast ones are missed")
     .range(0, 60);
 
+REXCVAR_DEFINE_BOOL(gamepad_two_lanes, false, "Band3/Controllers",
+    "Experimental: guitar and bass on two lanes for a gamepad or the keyboard playing as a "
+    "guitar, as in Rock Band Blitz. The d-pad or the left stick plays the left lane and A, B, X "
+    "or Y the right one, with no strumming; a chord is both. The right stick plays the right "
+    "lane too when gamepad_whammy isn't on it. Every note of the difficulty picked stays, and "
+    "players on instruments keep their five lanes. A song played with it saves no scores. Not "
+    "while the band is online. Applies to songs loaded afterwards");
+
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
     "guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero "

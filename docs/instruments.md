@@ -48,6 +48,37 @@ that, from the launcher or during a song's pause, at once:
 
 Test Controllers shows the buttons themselves, not what they fret.
 
+### Two lanes (experimental)
+
+With `gamepad_two_lanes` (**Two lanes (experimental)**, Settings > Controllers, off by default,
+shown while gamepads play as a guitar), guitar and bass play on two lanes, like Rock Band Blitz.
+It applies from the next song.
+
+- **Left lane** (red): any direction on the d-pad, or the left stick.
+- **Right lane** (blue): A, B, X or Y. The right stick plays it too if **Whammy bar** is on
+  something else, such as a trigger.
+- **Chords** are both lanes together. You never strum: each press plays a note, so press again for
+  a repeated note. Two buttons on one side can take turns on fast ones.
+- Hold a long note's lane for as long as it lasts. Whammy and overdrive (Back, or the right stick
+  up unless that stick plays the right lane) work as usual.
+- The **Gamepad buttons** page's frets and strum, and Auto-strum, don't count while it's on. The
+  shoulder buttons do nothing in the lanes.
+
+The song keeps every note of the difficulty you pick, at its own time and length. A tune that
+rises goes right and one that falls goes left, and fast runs alternate between your thumbs.
+Hammer-ons, trills, open notes and taps become ordinary notes; the highway still draws all five
+lanes, with notes only on red and blue.
+
+It's for whoever plays on a gamepad or the keyboard: with **Allow shared parts** on, a friend on a
+real guitar keeps the normal five lanes, even on the same part. In [Head to
+Head](#head-to-head-experimental), both players need a gamepad. A player who joins in the middle of
+a song gets five lanes until the next one.
+
+**Saves no scores.** The chart is easier than the real one, so a song that anyone in the band
+plays this way saves nothing to profiles, career or leaderboards, and band3's score history leaves
+that player's run out. **Not supported:** online play, keys, drums, vocals and the pro
+instruments, which all play as they always have.
+
 ## Instrument Lab
 
 Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrument

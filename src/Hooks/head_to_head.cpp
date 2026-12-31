@@ -30,6 +30,7 @@
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Hooks/two_lanes.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
 
@@ -2165,7 +2166,9 @@ extern "C" REX_FUNC(SongParser__OnMidiMessageGemOn) {
 // built on what's left; there are no unison phrases. Not a hook before
 // SetupPhrases keeping the original: SetupPracticeSections appends to the
 // sections it has (its vector isn't cleared), so it can't run twice.
+// Two-lane charts (two_lanes.cpp) are made before any of it, in every mode.
 extern "C" REX_FUNC(SongDB__PostLoad) {
+    band3::two_lanes::OnSongLoaded(ctx, base, REX_LOAD_U32(ctx.r3.u32 + kSongDBSongData));
     if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) {
         __imp__SongDB__PostLoad(ctx, base);
         return;

@@ -117,6 +117,7 @@ void PlayAsGuitar(uint32_t user, rex::input::X_INPUT_STATE* state) {
             wanted.whammy = ParsePadWhammy(names.whammy).value_or(PadWhammy::kRightStickX);
         }
         wanted.auto_strum = REXCVAR_GET(gamepad_auto_strum);
+        wanted.two_lanes = TwoLanePad(user);
         wanted.strum_delay = std::chrono::milliseconds(REXCVAR_GET(gamepad_strum_delay_ms));
         played = player.guitar.Read(pad, wanted, SongBeingPlayed(), GamepadGuitar::Clock::now());
     }

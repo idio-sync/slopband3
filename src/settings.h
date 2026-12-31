@@ -142,6 +142,7 @@ REXCVAR_DECLARE(std::string, gamepad_strum_down);
 REXCVAR_DECLARE(std::string, gamepad_whammy);
 REXCVAR_DECLARE(bool, gamepad_auto_strum);
 REXCVAR_DECLARE(int32_t, gamepad_strum_delay_ms);
+REXCVAR_DECLARE(bool, gamepad_two_lanes);
 REXCVAR_DECLARE(std::string, guitar_type);
 REXCVAR_DECLARE(bool, hid_instruments);
 REXCVAR_DECLARE(bool, menu_shortcut);
