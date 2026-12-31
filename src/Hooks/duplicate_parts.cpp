@@ -880,8 +880,10 @@ extern "C" void __imp__MasterAudio__SetFX_8277E928(PPCContext& ctx, uint8_t* bas
 extern "C" void __imp__MasterAudio__Jump(PPCContext& ctx, uint8_t* base);
 
 namespace {
-// MasterAudio: its SongData* +56
-constexpr uint32_t kMasterAudioSongData = 56;
+using band3::guest::kMasterAudioSongData;
+
+// the MasterAudio of a hook called on its BeatMasterSink
+uint32_t SinkAudio(uint32_t sink) { return sink - band3::guest::kMasterAudioSink; }
 
 // the song's PartAudio, when it has clones and `track` is one of its tracks
 PartAudio* FindPartAudio(uint8_t* base, uint32_t audio, int32_t track) {
@@ -928,20 +930,22 @@ bool IsClone(uint8_t* base, uint32_t audio, int32_t track) {
 extern "C" REX_FUNC(MasterAudio__Hit) {
     {
         std::lock_guard lock(g_mutex);
-        if (PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32)) a->failing[ctx.r4.s32] = 0;
+        if (PartAudio* a = FindPartAudio(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) {
+            a->failing[ctx.r4.s32] = 0;
+        }
     }
     __imp__MasterAudio__Hit(ctx, base);
 }
 
 // MasterAudio::Miss(track, ...): mutes the stem
 extern "C" REX_FUNC(MasterAudio__Miss) {
-    if (KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    if (KeepPlaying(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) return;
     __imp__MasterAudio__Miss(ctx, base);
 }
 
 // MasterAudio::Pass(track, ms, gem, missed): a note let by mutes the stem
 extern "C" REX_FUNC(MasterAudio__Pass) {
-    if (ctx.r6.u32 & 0xFF && KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    if (ctx.r6.u32 & 0xFF && KeepPlaying(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) return;
     __imp__MasterAudio__Pass(ctx, base);
 }
 
@@ -950,7 +954,7 @@ extern "C" REX_FUNC(MasterAudio__Pass) {
 extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
     {
         std::lock_guard lock(g_mutex);
-        const PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32);
+        const PartAudio* a = FindPartAudio(base, SinkAudio(ctx.r3.u32), ctx.r4.s32);
         if (a && OtherPlayer(*a, ctx.r4.s32, true)) return;
     }
     __imp__MasterAudio__ReleaseGem(ctx, base);
@@ -958,8 +962,9 @@ extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
 
 // MasterAudio::SetTrack(const UserGuid&, track): makes the player the stem's owner
 extern "C" REX_FUNC(MasterAudio__SetTrack) {
-    if (IsClone(base, ctx.r3.u32, ctx.r5.s32)) return;
-    band3::blitz::OnStem(base, ctx.r3.u32, ctx.r4.u32, ctx.r5.s32);
+    const uint32_t audio = SinkAudio(ctx.r3.u32);
+    if (IsClone(base, audio, ctx.r5.s32)) return;
+    band3::blitz::OnStem(base, audio, ctx.r4.u32, ctx.r5.s32);
     __imp__MasterAudio__SetTrack(ctx, base);
 }
 

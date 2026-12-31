@@ -137,10 +137,6 @@ constexpr uint32_t kStreakMeter_Multiplier = 476;
 constexpr uint32_t kStreakMeter_Shown = 824;
 // Performer: mStats +0x10, whose notes ignored are at +0xC
 constexpr uint32_t kPlayer_NotesIgnored = 0x10 + 0xC;
-// MasterAudio as its BeatMasterSink, 4 bytes in, which SetTrack is called on: its
-// SongData* +56. ResetTrack and SetFX take the MasterAudio itself.
-constexpr uint32_t kMasterAudio_SongData = 56;
-constexpr uint32_t kMasterAudio_Sink = 4;
 // Scoring: mStarThresholds (vector<int>), the band's, +192. PlayerScoreInfo, 32
 // bytes: the player's thresholds (vector<int>) +20
 constexpr uint32_t kScoring_Thresholds = 192;
@@ -200,8 +196,8 @@ Song g_song;
 // the song is being loaded for Blitz, and it's ready
 bool g_loading = false;
 std::atomic<bool> g_on{false};
-// the game's MasterAudio (its BeatMasterSink) and the player's UserGuid, as the
-// player last took their stem
+// the game's MasterAudio and the player's UserGuid, as the player last took
+// their stem
 struct Owner {
     uint32_t audio = 0;
     int32_t track = -1;
@@ -476,17 +472,17 @@ void TakeStem(const PPCContext& ctx, uint8_t* base, int part) {
     const uint32_t info = TrackInfo(base, g_song.song_data, g_song.track);
     if (REX_LOAD_U32(info + kTrackInfo_Audio) == g_song.audio[part]) return;
     const bool known = g_owner.audio && g_owner.track == g_song.track &&
-                       REX_LOAD_U32(g_owner.audio + kMasterAudio_SongData) == g_song.song_data;
+                       REX_LOAD_U32(g_owner.audio + guest::kMasterAudioSongData) == g_song.song_data;
     const auto reset = [&](bool playing) {
         PPCContext call = CallContext(ctx);
-        call.r3.u64 = g_owner.audio - kMasterAudio_Sink;
+        call.r3.u64 = g_owner.audio;
         call.r4.s64 = g_song.track;
         call.r5.u64 = playing;
         MasterAudio__ResetTrack_8277F918(call, base);
     };
     const auto reverb = [&](bool on) {
         PPCContext call = CallContext(ctx);
-        call.r3.u64 = g_owner.audio - kMasterAudio_Sink;
+        call.r3.u64 = g_owner.audio;
         call.r4.s64 = g_song.track;
         call.r5.u64 = 1;  // kFXCore1, as GemPlayer::SetReverb
         call.r6.u64 = on;
@@ -503,7 +499,7 @@ void TakeStem(const PPCContext& ctx, uint8_t* base, int part) {
     // the player's UserGuid, on the stack above the call's own
     const uint32_t guid = ctx.r1.u32 - 0x100;
     for (uint32_t i = 0; i < g_owner.guid.size(); i++) REX_STORE_U32(guid + i * 4, g_owner.guid[i]);
-    call.r3.u64 = g_owner.audio;
+    call.r3.u64 = g_owner.audio + guest::kMasterAudioSink;
     call.r4.u64 = guid;
     call.r5.s64 = g_song.track;
     MasterAudio__SetTrack(call, base);
