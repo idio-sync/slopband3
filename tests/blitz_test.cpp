@@ -213,3 +213,41 @@ TEST_CASE("blitz: a run of an empty song does nothing") {
     CHECK(run.Level(kDrums) == 1);
     CHECK(run.Step(kGuitar, 1) == kGuitar);
 }
+
+TEST_CASE("blitz: the parts the song has are side by side, with no gaps") {
+    Charts charts = Band();
+    charts[kBass].clear();
+    const Run run(charts, Every20s());
+    CHECK(run.Place(kDrums) == 0);
+    CHECK(run.Place(kGuitar) == 1);
+    CHECK(run.Place(kKeys) == 2);
+    CHECK(Run(Band(), Every20s()).Place(kKeys) == 3);
+}
+
+TEST_CASE("blitz: the road slides from where it was to the part's") {
+    CHECK(SlideLeft(-2, 0) == doctest::Approx(-2));
+    CHECK(SlideLeft(-2, kSlideMs / 2) == doctest::Approx(-1));
+    CHECK(SlideLeft(-2, kSlideMs) == doctest::Approx(0));
+    CHECK(SlideLeft(1, 1e9f) == doctest::Approx(0));
+    CHECK(SlideLeft(1, -5) == doctest::Approx(1));
+}
+
+TEST_CASE("blitz: the ladder climbs with the parts") {
+    // at the start: 1x at the bottom, room over the first cap
+    Ladder ladder = LadderFor(1, 4, 4);
+    CHECK(ladder.bottom == 1);
+    CHECK(ladder.top == 5);
+    CHECK(ladder.Row(1) == 4);
+    CHECK(ladder.Row(4) == 1);
+    // the row the checkpoint would open is on it, and so is the lowest part
+    ladder = LadderFor(4, 4, 7);
+    CHECK(ladder.Row(7) >= 0);
+    CHECK(ladder.Row(7) != ladder.Row(6));
+    CHECK(ladder.Row(4) == 4);
+    // one left far behind stays on the last row, and the cap in sight
+    ladder = LadderFor(1, 10, 10);
+    CHECK(ladder.Row(10) == 0);
+    CHECK(ladder.Row(1) == kLadderRows - 1);
+    // no parts that count
+    CHECK(LadderFor(0, 4, 4).bottom == 1);
+}

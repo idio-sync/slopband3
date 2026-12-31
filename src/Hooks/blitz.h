@@ -66,6 +66,20 @@ private:
     uint32_t was_ = 0;
 };
 
+// The song as its look needs it (blitz_road.cpp). Game thread.
+struct RoadSong {
+    const Run& run;
+    int current;
+    uint32_t song_data;
+    int32_t track;
+    // the difficulty of the track that each part's chart is at
+    const std::array<uint32_t, kParts>& at;
+};
+// a song is being played in Blitz, with blitz_road on as it loaded; the other is
+// only for while it is
+bool RoadOn();
+RoadSong RoadSongNow();
+
 // What the game thread hands the overlay (blitz_hud.cpp) about every frame
 struct Snapshot {
     struct PartNow {
@@ -76,9 +90,11 @@ struct Snapshot {
         bool resting = false;
     };
     bool show = false;
+    bool road = false;  // the parts are side by side (blitz_road)
     std::array<PartNow, kParts> parts;
     int current = 0;
     int cap = kFirstCap;
+    int lowest = 1;  // of the parts that count at the checkpoint, 0 for none
     int next_cap = kFirstCap;  // the cap if the checkpoint were now
     float done = 0;            // of the way to the checkpoint, 0 to 1
     int stretch = 1, stretches = 1;

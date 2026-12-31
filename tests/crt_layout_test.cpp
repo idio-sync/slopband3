@@ -210,6 +210,22 @@ TEST_CASE("one player's track fits as it is: its rails meet the picture's bottom
     CHECK(crt::PlanRelayout(r, p, 0.9f).tracks.k == 1);
 }
 
+TEST_CASE("Blitz's one camera may be over another part's road: the played one is in the middle") {
+    const PictureRect rest = crt::TracksRect(Cams({TrackCam(-91.8f)}));
+    // a move along the camera's x, as blitz_road.cpp draws the parts beside
+    for (const float roads : {-3.0f, 1.0f, 3.0f}) {
+        vr::TrackCamera t = TrackCam(-91.8f);
+        Mat4 aside{};
+        for (int i = 0; i < 4; i++) aside.m[i][i] = 1;
+        aside.m[3][0] = roads * 20;
+        t.view_proj = freecam::Mul(aside, t.view_proj);
+        const PictureRect r = crt::TracksRect(Cams({t}));
+        CHECK(r.u0 == doctest::Approx(rest.u0));
+        CHECK(r.u1 == doctest::Approx(rest.u1));
+        CHECK(r.v0 == doctest::Approx(rest.v0));
+    }
+}
+
 TEST_CASE("a camera flying along the board keeps the tracks' width") {
     // RB3's cameras go past the board's near end, and past the strikeline
     const PictureRect rest = crt::TracksRect(Cams({TrackCam(-91.8f)}));

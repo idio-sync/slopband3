@@ -101,6 +101,12 @@ void Run::Reset() {
     paid_ = 0;
 }
 
+int Run::Place(int part) const {
+    int place = 0;
+    for (int p = 0; p < part && p < kParts; p++) place += has_[p];
+    return place;
+}
+
 int Run::Step(int part, int steps) const {
     for (int p = part, left = steps; left != 0;) {
         p += left > 0 ? 1 : -1;
@@ -228,6 +234,20 @@ double StarScale(const Charts& charts, const std::vector<float>& stretches, int 
         run.Hit(part, 1);
     }
     return score > 0 && alone > 0 ? score / alone : 1;
+}
+
+float SlideLeft(float from, float ms) {
+    const float t = std::clamp(ms / kSlideMs, 0.0f, 1.0f);
+    return from * (1 - t * t * (3 - 2 * t));
+}
+
+int Ladder::Row(int level) const { return top - std::clamp(level, bottom, top); }
+
+Ladder LadderFor(int lowest, int cap, int next_cap) {
+    Ladder ladder;
+    ladder.top = std::max({cap, next_cap, std::max(lowest, 1) + kLadderRows - 1});
+    ladder.bottom = ladder.top - kLadderRows + 1;
+    return ladder;
 }
 
 }  // namespace band3::blitz

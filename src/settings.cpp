@@ -755,6 +755,11 @@ REXCVAR_DEFINE_BOOL(gamepad_blitz, false, "Band3/Controllers",
     "lowest part at each checkpoint sets the next cap. No failing, no solos, no saved scores; "
     "disabled online. Applies next song");
 
+REXCVAR_DEFINE_BOOL(blitz_road, true, "Band3/Controllers",
+    "With gamepad_blitz, show drums, bass, guitar, and keys side by side like Rock Band Blitz, "
+    "each on its own colored road that lights up when the part reaches the multiplier limit. "
+    "When off, the highway shows only the part being played. Applies next song");
+
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
     "guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero "

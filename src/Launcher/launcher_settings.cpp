@@ -354,6 +354,7 @@ constexpr Condition kWithCasualTiming{"casual_timing", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kAsGuitar{"controller_type", "7"};
+constexpr Condition kWithBlitz{"gamepad_blitz", "true"};
 constexpr Condition kWithAutoStrum{"gamepad_auto_strum", "true"};
 constexpr Condition kWithKeyboard{"mnk_mode", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
@@ -981,6 +982,10 @@ constexpr Setting kSettings[] = {
      .about = "Solo Rock Band Blitz-style mode on guitar or bass: LB/RB switches between drums, "
               "bass, guitar, and keys, each with its own multiplier. Quickplay only; scores "
               "aren't saved. Applies next song."},
+    {.cvar = "blitz_road", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Blitz side-by-side highways", .widget = kCheckbox, .shown_when = kWithBlitz,
+     .about = "Shows every part at once in its own color, like Rock Band Blitz. When off, you "
+              "only see the part you're playing. Applies next song."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,

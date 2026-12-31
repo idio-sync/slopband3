@@ -352,7 +352,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
       nullptr, [] { return band3::ui::TextureDrawer(); },
       [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
   d.blitz_hud = std::make_unique<band3::blitz::HudDialog>(
-      nullptr, [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
+      nullptr, [&d] { return d.ingame_settings && d.ingame_settings->Showing(); },
+      [&d]() -> const band3::launcher::ui::Skin& { return d.ingame_settings->ReadySkin(); });
   // Escape: band3's pause menu (resume, settings, the Instrument Lab, quit)
   binds::Register("bind_pause_menu", [&d] {
     if (d.ingame_settings && !d.hidden) d.ingame_settings->TogglePause();

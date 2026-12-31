@@ -16,6 +16,7 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/guest_layout.h"
+#include "src/Hooks/blitz_road.h"
 #include "src/Hooks/song_gems.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Hooks/two_lane_model.h"
@@ -183,6 +184,7 @@ struct Song {
     std::vector<float> stretches;
     blitz::Run run;
     double star_scale = 1;
+    bool road = false;  // blitz_road, as the song loaded
     // the notes hit and missed as last read; -1 to read them afresh
     int hits = -1;
     int streak = 0;  // the game's, as it last showed it
@@ -627,6 +629,7 @@ void Publish(float ms) {
     const blitz::Run& run = g_song.run;
     std::lock_guard lock(g_now_mutex);
     g_now.show = true;
+    g_now.road = g_song.road;
     for (int p = 0; p < kParts; p++) {
         g_now.parts[p] = {.has = run.Has(p),
                           .level = run.Level(p),
@@ -636,6 +639,7 @@ void Publish(float ms) {
     }
     g_now.current = g_song.current;
     g_now.cap = run.Cap();
+    g_now.lowest = run.Lowest();
     g_now.next_cap = run.Lowest() ? std::max(run.Cap(), run.Lowest() + blitz::kCapStep) : run.Cap();
     g_now.done = run.StretchDone(ms);
     g_now.stretch = static_cast<int>(run.Stretch()) + 1;
@@ -699,6 +703,7 @@ void ForgetSong() {
     g_on.store(false, std::memory_order_release);
     g_loading = false;
     g_song = {};
+    ForgetRoad();
     band3::input::SetBlitzPad(-1);
     std::lock_guard lock(g_now_mutex);
     g_now = {};
@@ -709,6 +714,8 @@ void Begin(uint32_t song_data, int32_t track, int pad) {
     g_song.song_data = song_data;
     g_song.track = track;
     g_song.pad = pad;
+    // a headset draws the highway again from where its own camera is
+    g_song.road = REXCVAR_GET(blitz_road) && !REXCVAR_GET(vr);
     g_loading = true;
 }
 
@@ -816,6 +823,12 @@ PartRolls::PartRolls(PPCContext& ctx, uint8_t* base) : base_(base) {
 PartRolls::~PartRolls() {
     uint8_t* base = base_;
     if (at_) REX_STORE_U32(at_, was_);
+}
+
+bool RoadOn() { return On() && g_song.road; }
+
+RoadSong RoadSongNow() {
+    return {g_song.run, g_song.current, g_song.song_data, g_song.track, g_song.at};
 }
 
 Snapshot Now() {

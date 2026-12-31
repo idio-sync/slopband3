@@ -17,6 +17,7 @@
 #include "src/Game/File.h"
 #include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
+#include "src/Hooks/blitz_road.h"
 #include "src/Hooks/dynamic_tex.h"
 #include "src/Hooks/open_flash_texture.h"
 #include "src/Hooks/open_tap_model.h"
@@ -881,6 +882,7 @@ extern "C" REX_FUNC(Gem__AddInstance)
 // the track's gem config
 extern "C" REX_FUNC(GemManager__GetWidgetName)
 {
+    ctx.r5.s64 = band3::blitz::RoadSlot(ctx.r5.s32);  // Blitz's, a color a part
     const Drawing drawing = g_drawing;
     if (!drawing.marks) return __imp__GemManager__GetWidgetName(ctx, base);
     const uint32_t name = ctx.r4.u32;

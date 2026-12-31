@@ -160,7 +160,9 @@ inline bool BoardPoint(const vr::TrackCamera& t, float x, float y, float& u, flo
 // more take their viewports' width: scaled to their rails alone, the far end
 // of two players' right track would reach under the score. A camera level with
 // the board (its rails on the horizon, as a song's one at eye y -768) isn't a
-// track's.
+// track's. One player's is in the picture's middle; Blitz's (blitz_road.cpp) is
+// drawn once a part, to the sides too, by the one camera, whose place here may
+// be any of theirs, so it's put there.
 inline PictureRect TracksRect(const vr::TrackCams& tracks) {
     PictureRect out;
     float view_u0 = 1, view_u1 = 0;
@@ -191,6 +193,10 @@ inline PictureRect TracksRect(const vr::TrackCams& tracks) {
     if (boards > 1) {
         out.u0 = view_u0;
         out.u1 = view_u1;
+    } else if (tracks.count == 1 && !out.Empty()) {
+        const float half = (out.u1 - out.u0) / 2;
+        out.u0 = 0.5f - half;
+        out.u1 = 0.5f + half;
     }
     return out;
 }

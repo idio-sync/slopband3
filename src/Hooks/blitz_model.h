@@ -23,6 +23,10 @@ namespace band3::blitz {
 enum Part : int { kDrums, kBass, kGuitar, kKeys, kParts };
 const char* PartName(int part);
 
+// The lane of a five-lane highway whose color is each part's: drums green, bass
+// red, guitar yellow, keys orange. Blue would be the vocals'.
+constexpr std::array<int, kParts> kPartSlots{0, 1, 2, 4};
+
 // The lanes -------------------------------------------------------------------
 
 // Which notes are one: for each of `ticks`, in order, the first of the notes hit
@@ -84,6 +88,8 @@ public:
     void Reset();
 
     bool Has(int part) const { return part >= 0 && part < kParts && has_[part]; }
+    // where the part's road is, from the left: the parts the song has, side by side
+    int Place(int part) const;
     // the next part `steps` along (left negative) that the song has, stopping at the ends
     int Step(int part, int steps) const;
 
@@ -135,5 +141,25 @@ private:
 // highest multiplier the game gives it (4, 6 for bass), which is what the game
 // works its star scores out from. 1 if either can't be worked out.
 double StarScale(const Charts& charts, const std::vector<float>& stretches, int own, int most);
+
+// The look --------------------------------------------------------------------
+
+// How far the camera still has to go, `ms` into going `from` (in roads) to the
+// part changed to: it starts and stops gently
+constexpr float kSlideMs = 250;
+float SlideLeft(float from, float ms);
+
+// The ladder: a row for each multiplier, the parts on the rows of theirs. It
+// starts at the lowest of the parts that count and goes up to the highest any
+// can get to now or after the checkpoint, and climbs as they do.
+constexpr int kLadderRows = 5;
+struct Ladder {
+    int bottom = 1;
+    int top = kLadderRows;
+    // the row a multiplier is on, from the top; one below the ladder is on its last
+    int Row(int level) const;
+};
+// `lowest` as Run::Lowest has it, 0 for none
+Ladder LadderFor(int lowest, int cap, int next_cap);
 
 }  // namespace band3::blitz

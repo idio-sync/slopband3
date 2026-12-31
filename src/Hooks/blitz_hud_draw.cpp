@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include "src/Launcher/ui/hub_model.h"
 #include "src/Launcher/ui/theme.h"
 
 namespace band3::blitz {
@@ -110,6 +111,114 @@ void DrawHud(ImDrawList* dl, ImVec2 at, float scale, const Snapshot& s, const Hu
              glow.bonus > 0 ? ui::color::kYellow : ui::color::kWarn, line);
     } else {
         text(kPad, y - 1, ui::kPlain(ui::text::kKey), ui::color::kMuted,
+             "Streak " + std::to_string(s.streak) + " / " + std::to_string(kBonusStreak));
+    }
+}
+
+void DrawLadder(ImDrawList* dl, ImVec2 at, float scale, const Snapshot& s, const Ladder& ladder,
+                const std::array<float, kParts>& rows, const HudGlow& glow, const ui::Skin& skin) {
+    // the roads' colors, and each part's cell of RB3's icons
+    static constexpr std::array<ImU32, kParts> kRoads{ui::color::kFretGreen, ui::color::kFretRed,
+                                                      ui::color::kFretYellow, ui::color::kFretOrange};
+    static constexpr std::array<ui::IconCell, kParts> kIcons{{{2, 0}, {0, 0}, {1, 0}, {3, 0}}};
+    constexpr float kTop = 44, kRung = 36, kColumn = 36, kRadius = 14, kPi = 3.14159265f;
+    const auto pos = [&](float x, float y) { return ImVec2(at.x + x * scale, at.y + y * scale); };
+    const auto box = [&](float x0, float y0, float x1, float y1, ImU32 color) {
+        dl->AddRectFilled(pos(x0, y0), pos(x1, y1), color);
+    };
+    const auto text = [&](float x, float y, const ui::TextStyle& style, ImU32 color, const std::string& line) {
+        ui::PaintText(dl, pos(x, y), style, color, line);
+    };
+    const auto text_right = [&](float x, float y, const ui::TextStyle& style, ImU32 color,
+                                const std::string& line) {
+        text(x - ui::TextWidth(style, line) / scale, y, style, color, line);
+    };
+    const float right = kLadderWidth - kPad;
+
+    // darker at the left, as the venue shows through at the road's side
+    constexpr ImU32 kDark = IM_COL32(4, 8, 22, 205), kClear = IM_COL32(4, 8, 22, 120);
+    dl->AddRectFilledMultiColor(pos(0, 0), pos(kLadderWidth, kLadderHeight), kDark, kClear, kClear, kDark);
+
+    const bool last = s.stretch >= s.stretches;
+    text(kPad, 8, ui::kPlain(ui::text::kKey), ui::color::kSoft,
+         last ? "Last stretch"
+              : "Checkpoint " + std::to_string(s.stretch) + " of " + std::to_string(s.stretches - 1));
+    box(kPad, 32, right, 36, kBarBack);
+    if (s.done > 0) box(kPad, 32, kPad + (right - kPad) * s.done, 36, ui::color::kSoft);
+
+    // the multipliers: open up to the cap, then the ones the checkpoint would
+    // open now; orange where a part holds the next cap back
+    for (int row = 0; row < kLadderRows; row++) {
+        const int level = ladder.top - row;
+        const float y = kTop + static_cast<float>(row) * kRung;
+        bool behind = false;
+        for (const Snapshot::PartNow& part : s.parts) {
+            behind |= !last && part.has && !part.resting && !part.at_cap && part.level == s.lowest &&
+                      part.level == level;
+        }
+        const bool open = level <= s.cap;
+        if (open && row % 2) box(0, y, kLadderWidth, y + kRung, kRow);
+        const ImU32 color = behind                             ? ui::color::kChanged
+                            : level == s.cap                   ? ui::color::kYellow
+                            : open                             ? ui::color::kText
+                            : !last && level <= s.next_cap     ? ui::color::kGood
+                                                               : Faded(ui::color::kMuted, 0.45f);
+        text_right(right, y + 5, ui::kCaps(ui::text::kRow), color, Times(level));
+        // the cap, a line no part passes before the checkpoint
+        if (level == s.cap) {
+            const float thick = 2 + 3 * glow.checkpoint;
+            box(0, y - thick / 2, kLadderWidth, y + thick / 2,
+                Faded(ui::color::kYellow, 0.6f + 0.4f * glow.checkpoint));
+        }
+    }
+
+    for (int p = 0; p < kParts; p++) {
+        const Snapshot::PartNow& part = s.parts[p];
+        if (!part.has) continue;
+        const bool played = p == s.current;
+        const float shown = part.resting && !played ? 0.45f : 1.0f;
+        const ImVec2 middle =
+            pos(kPad + kRadius + static_cast<float>(p) * kColumn, kTop + (rows[p] + 0.5f) * kRung);
+        const float radius = kRadius * scale;
+        const ImU32 color = Faded(kRoads[p], shown);
+        if (played) dl->AddCircleFilled(middle, radius + 3 * scale, IM_COL32(255, 255, 255, 235));
+        dl->AddCircleFilled(middle, radius, IM_COL32(4, 8, 22, 255));
+        dl->AddCircleFilled(middle, radius, Faded(kRoads[p], played ? 0.45f : 0.18f * shown));
+        // how far it is to the next multiplier, around it
+        dl->AddCircle(middle, radius - scale, Faded(kRoads[p], 0.35f * shown), 0, 2.5f * scale);
+        const float fill = part.at_cap ? 1.0f : std::clamp(part.fill, 0.0f, 1.0f);
+        if (fill > 0) {
+            dl->PathArcTo(middle, radius - scale, -kPi / 2, (2 * fill - 0.5f) * kPi);
+            dl->PathStroke(color, 0, 2.5f * scale);
+        }
+        if (skin.Has(ui::SkinPart::kIcons)) {
+            const ImVec2 half(10 * scale, 10 * scale);
+            const ui::IconCell cell = kIcons[p];
+            dl->AddImage(skin.Texture(ui::SkinPart::kIcons), ImVec2(middle.x - half.x, middle.y - half.y),
+                         ImVec2(middle.x + half.x, middle.y + half.y),
+                         ImVec2(cell.column / 4.0f, cell.row / 4.0f),
+                         ImVec2((cell.column + 1) / 4.0f, (cell.row + 1) / 4.0f),
+                         Faded(IM_COL32_WHITE, shown));
+        } else {
+            const ui::TextStyle style = ui::kCaps(ui::text::kKey);
+            const std::string initial(1, PartName(p)[0]);
+            ui::PaintText(dl, ImVec2(middle.x - ui::TextWidth(style, initial) / 2, middle.y - 10 * scale), style,
+                          Faded(ui::color::kText, shown), initial);
+        }
+        // too low for the ladder: its own number
+        if (part.level < ladder.bottom) {
+            text(kPad + static_cast<float>(p) * kColumn, kTop + (kLadderRows - 1) * kRung - 8,
+                 ui::kCaps(ui::text::kKey), ui::color::kChanged, Times(part.level));
+        }
+    }
+
+    // the streak: how far to paying, then what it paid last
+    const float y = kTop + kLadderRows * kRung + 3;
+    if (s.on_fire) {
+        text(kPad, y, ui::kCaps(ui::text::kChip), glow.bonus > 0 ? ui::color::kYellow : ui::color::kWarn,
+             glow.bonus > 0 ? "Blitz! +" + std::to_string(s.bonus) : "Blitz! " + std::to_string(s.streak));
+    } else {
+        text(kPad, y, ui::kPlain(ui::text::kKey), ui::color::kMuted,
              "Streak " + std::to_string(s.streak) + " / " + std::to_string(kBonusStreak));
     }
 }
