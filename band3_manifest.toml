@@ -13,4 +13,9 @@ includes = [
 
 longjmp_address = 0x82BBB620
 setjmp_address = 0x82BBBA50
+skip_msr = true
+ctr_as_local = true
+xer_as_local = true
+reserved_as_local = true
+cr_as_local = true
 
