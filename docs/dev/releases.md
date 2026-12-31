@@ -10,16 +10,18 @@ The repository's nightly releases are built on GitHub by `.github/workflows/nigh
 every evening at 9 pm New York time when main has moved, with Rock Band 3 Deluxe's
 published `default.xex`. It builds the Linux and Windows zips of one commit and, if both
 build, makes a release of them tagged `nightly-<date>-<commit>` and marked the latest
-(`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
+(`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build
+with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
 `BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
 builds' `.map` and `.pdb`, and the Android library with its symbols (`.so`), as artifacts for 90 days. `python tools/publish_nightly.py
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
 right away.
 
-A few more builds go on the release when they succeed: 64-bit ARM Linux and Apple Silicon
-macOS, called untested, and the [Android app](../android.md), called experimental. The
-release waits for them to finish, but goes out without one that fails. The first Android build after a new SDK or
-NDK version takes longer, as it builds rexglue's SDK from source and caches it.
+A few more builds never hold the release back, and each adds its zip to it when it finishes:
+64-bit ARM Linux and Windows and Apple Silicon macOS, called untested, and the
+[Android app](../android.md), called experimental. The first Android or ARM Windows build after
+a new SDK version (or NDK, or `rexglue-win-arm64.patch`) takes longer, as it builds rexglue's
+SDK from source and caches it. A new run on main cancels one that's still building these.
 
 ### The Android app's signing key
 

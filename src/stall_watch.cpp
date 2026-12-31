@@ -11,6 +11,8 @@
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
+
+#include "src/windows_context.h"
 #endif
 
 #ifdef __linux__
@@ -149,24 +151,26 @@ bool StackRange(Sampled& t) {
 
 // The suspended thread's stack from ctx, by its functions' unwind data;
 // nothing here allocates (the thread may hold the heap's lock), and a frame
-// without unwind data (a leaf: its return address on top) is read only
-// inside the stack's range.
+// without unwind data (a leaf: on x86-64 its return address is on top) is read
+// only inside the stack's range.
 void Unwind(const Sampled& t, CONTEXT& ctx, Stack& s) {
+    DWORD64& pc = windows_context::Pc(ctx);
+    DWORD64& sp = windows_context::Sp(ctx);
     while (s.n < kMaxFrames) {
-        s.pc[s.n++] = ctx.Rip;
+        s.pc[s.n++] = pc;
         DWORD64 image = 0;
-        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &image, nullptr);
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(pc, &image, nullptr);
         if (fn) {
             PVOID handler_data = nullptr;
             DWORD64 establisher = 0;
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, ctx.Rip, fn, &ctx, &handler_data,
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, pc, fn, &ctx, &handler_data,
                              &establisher, nullptr);
         } else {
-            if (ctx.Rsp < t.stack_lo || ctx.Rsp + 8 > t.stack_hi) break;
-            ctx.Rip = *reinterpret_cast<const DWORD64*>(ctx.Rsp);
-            ctx.Rsp += 8;
+            if (windows_context::kLeafReadsStack && (sp < t.stack_lo || sp + 8 > t.stack_hi))
+                break;
+            windows_context::StepOutOfLeaf(ctx);
         }
-        if (!ctx.Rip || ctx.Rsp < t.stack_lo || ctx.Rsp >= t.stack_hi) break;
+        if (!pc || sp < t.stack_lo || sp >= t.stack_hi) break;
     }
 }
 

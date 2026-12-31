@@ -50,6 +50,7 @@
 #include "src/crash_report.h"
 #include "src/dred_report.h"
 #include "src/settings.h"
+#include "src/windows_context.h"
 
 #include <algorithm>
 #include <atomic>
@@ -383,7 +384,9 @@ std::unordered_map<uintptr_t, uint32_t> g_guest_functions;
 
 // the start of the function a RUNTIME_FUNCTION belongs to: a function the
 // compiler split has entries for its parts, chained to the first
-const RUNTIME_FUNCTION* PrimaryEntry(const RUNTIME_FUNCTION* fn, DWORD64 image_base) {
+const RUNTIME_FUNCTION* PrimaryEntry(const RUNTIME_FUNCTION* fn,
+                                     [[maybe_unused]] DWORD64 image_base) {
+#ifndef _M_ARM64  // whose parts' entries aren't chained: each stands for itself
     constexpr uint8_t kChainInfo = 0x4;  // UNW_FLAG_CHAININFO
     for (int i = 0; i < 32; i++) {
         const auto* info = reinterpret_cast<const uint8_t*>(image_base + fn->UnwindData);
@@ -392,6 +395,7 @@ const RUNTIME_FUNCTION* PrimaryEntry(const RUNTIME_FUNCTION* fn, DWORD64 image_b
         const uint32_t codes = (info[2] + 1u) & ~1u;
         fn = reinterpret_cast<const RUNTIME_FUNCTION*>(info + 4 + codes * 2);
     }
+#endif
     return fn;
 }
 
@@ -430,7 +434,7 @@ std::string DescribeFrame(DWORD64 pc, bool return_address) {
             }
             if (!WritesCrashes(start)) {
                 return band3::crash_report::FormatFrame(module, offset, pc - start,
-                                                        first->EndAddress - first->BeginAddress);
+                                                        band3::windows_context::FunctionLength(*first, image_base));
             }
         }
     }
@@ -440,22 +444,21 @@ std::string DescribeFrame(DWORD64 pc, bool return_address) {
 // the frames from a context outward, unwound, each on a line of its own
 std::string CallChain(CONTEXT c, int max_frames) {
     std::string text;
-    for (int i = 0; i < max_frames && c.Rip; i++) {
+    DWORD64& pc = band3::windows_context::Pc(c);
+    for (int i = 0; i < max_frames && pc; i++) {
         char line[24];
         std::snprintf(line, sizeof(line), "\n  #%02d ", i);
         text += line;
-        text += DescribeFrame(c.Rip, i > 0);
+        text += DescribeFrame(pc, i > 0);
         DWORD64 image_base = 0;
-        const auto* fn = RtlLookupFunctionEntry(i > 0 ? c.Rip - 1 : c.Rip, &image_base, nullptr);
+        const auto* fn = RtlLookupFunctionEntry(i > 0 ? pc - 1 : pc, &image_base, nullptr);
         if (fn) {
             void* handler_data = nullptr;
             DWORD64 establisher = 0;
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, c.Rip, const_cast<RUNTIME_FUNCTION*>(fn),
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, pc, const_cast<RUNTIME_FUNCTION*>(fn),
                              &c, &handler_data, &establisher, nullptr);
         } else {
-            // a leaf function: its return address is on top of the stack
-            c.Rip = *reinterpret_cast<const DWORD64*>(c.Rsp);
-            c.Rsp += 8;
+            band3::windows_context::StepOutOfLeaf(c);
         }
     }
     return text;
@@ -465,11 +468,19 @@ std::string CallChain(CONTEXT c, int max_frames) {
 std::string GuestCallChain(const rex::platform::HostThreadContext& host) {
     CONTEXT c{};
     c.ContextFlags = CONTEXT_FULL;
+#ifdef _M_ARM64
+    static_assert(sizeof(c.X) == sizeof(host.x));
+    std::memcpy(c.X, host.x, sizeof(c.X));
+    c.Sp = host.sp;
+    c.Pc = host.pc;
+    c.Cpsr = static_cast<DWORD>(host.pstate);
+#else
     c.Rip = host.rip;
     c.Rax = host.rax, c.Rcx = host.rcx, c.Rdx = host.rdx, c.Rbx = host.rbx;
     c.Rsp = host.rsp, c.Rbp = host.rbp, c.Rsi = host.rsi, c.Rdi = host.rdi;
     c.R8 = host.r8, c.R9 = host.r9, c.R10 = host.r10, c.R11 = host.r11;
     c.R12 = host.r12, c.R13 = host.r13, c.R14 = host.r14, c.R15 = host.r15;
+#endif
     return CallChain(c, 24);
 }
 

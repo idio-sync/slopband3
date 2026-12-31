@@ -21,8 +21,9 @@ maintainers who made this possible.
 1. Download the latest nightly from [Releases](https://github.com/idio-sync/slopband3/releases/latest)
    and unzip it. On Windows, install the
    [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe). The
-   Apple Silicon macOS (`mac-arm64`) and 64-bit ARM Linux (`linux-arm64`) zips are experimental:
-   nobody has run them yet, so expect problems. On a Mac, see the zip's `README.txt` first.
+   Apple Silicon macOS (`mac-arm64`) and 64-bit ARM Linux and Windows (`linux-arm64`,
+   `win-arm64`) zips are experimental: nobody has run them yet, so expect problems. On a Mac, see
+   the zip's `README.txt` first.
 2. Bring your own copy of Rock Band 3 for Xbox 360: an `.iso` or a Games on Demand copy, played as
    it is with nothing to extract. No game files are included.
 3. Start band3. The launcher opens on first run and sets the game up: pick your copy, then the
