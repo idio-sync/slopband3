@@ -1,5 +1,6 @@
 #include "settings_screen.h"
 #include "src/Audio/pw_audio_driver.h"
+#include "src/Audio/speaker_output.h"
 #include "src/Content/game_version.h"
 #include "src/Launcher/setup_facts.h"
 #include "src/Content/live_content.h"
@@ -336,6 +337,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kPattern: return kPatterns[lights_pattern_].first;
         case Control::kLightsOff: return "Send";
         case Control::kRequestsBot: return RequestsBotValue();
+        case Control::kSpeakers: return audio::SpeakerValue(audio::CurrentSpeakerOutput());
         case Control::kRoomsCheck: {
             const rooms::ServerCheck check = rooms::CurrentServerCheck();
             // a test of another server says nothing of this one
@@ -808,6 +810,8 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     case Control::kRequestsBot:
         if (delta == 0) RequestsBot();
         break;
+    // only tells: the PC's speaker setup decides it
+    case Control::kSpeakers: break;
     case Control::kRoomsCheck: {
         if (delta != 0) break;
         const std::string server = model_.Value("liveless_rooms_server");
@@ -2080,6 +2084,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kListenBrainzCheck:
             about = "Checks whether the token above is valid and shows the linked account.";
             break;
+        case Control::kSpeakers:
+            about = audio::SpeakerAbout(audio::CurrentSpeakerOutput());
+            break;
         case Control::kRoomsCheck:
             about = "Pings the Rooms server above without logging in and reports latency and server "
                     "version. Tests Rooms only (GoCentral has its own test).";
@@ -2531,6 +2538,12 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                                                                 : "Back"},
                  {HelpButton::kY, undo ? "Undo" : "Reset"},
                  {HelpButton::kX, search_ ? "Type more" : "Search"}};
+        // a row that only tells has nothing to change or reset
+        if (row && row->kind == RowKind::kControl && row->control == Control::kSpeakers) {
+            std::erase_if(items, [](const auto& item) {
+                return item.button == HelpButton::kA || item.button == HelpButton::kY;
+            });
+        }
     }
     const bool play = host_.where == Where::kLauncher && !typing_ && !box_ && !capture_;
     const int hovered = DrawHelpBar(dl, ImVec2(0, At(0, kHelpTop).y), ImVec2(io.DisplaySize.x, io.DisplaySize.y),

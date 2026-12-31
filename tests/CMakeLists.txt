@@ -185,6 +185,8 @@ add_executable(band3_tests
     overshell_pc_menu_test.cpp
     main_hub_anim_test.cpp
     party_mode_test.cpp
+    av_settings_menu_test.cpp
+    speaker_output_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp

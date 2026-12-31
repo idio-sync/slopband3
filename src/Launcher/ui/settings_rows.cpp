@@ -396,6 +396,9 @@ bool Matches(const SettingsModel& model, const Row& row, std::string_view sectio
         if (const SettingsPage* page = FindSettingsPage(Category(row.index))) {
             text += "\n" + std::string(page->about);
         }
+    } else if (row.kind == RowKind::kControl && row.control == Control::kSpeakers) {
+        // the game's own name for it too, which band3 takes out of its menu
+        text += "\nSurround sound\n5.1\nStereo\nDolby Digital";
     }
     return Lower(text).find(query) != std::string::npos;
 }
@@ -453,6 +456,10 @@ std::vector<Section> CategoryRows(const SettingsModel& model, Category category,
             });
             section.rows.insert(cap == section.rows.end() ? cap : cap + 1,
                                 ControlRow(Control::kLowestDelay, "Set lowest delay"));
+        }
+        // what the sound plays on, after what's set for it
+        if (category == Category::kAudio && name == "Output") {
+            section.rows.push_back(ControlRow(Control::kSpeakers, "Speakers"));
         }
         if (category == Category::kControllers && name == "Instruments" && features.device_tester) {
             section.rows.push_back(ControlRow(Control::kTestControllers, "Test controllers"));

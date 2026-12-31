@@ -254,6 +254,26 @@ TEST_CASE("the mics and the per-type delays open into a row each") {
     CHECK(delay->rows[0].label == "Guitar");
 }
 
+TEST_CASE("Audio says which speakers the game plays on, and search finds it") {
+    Screen s;
+    s.Type("game_volume", ValueType::kInt, "100");
+    s.Build();
+    const auto audio = s.Rows(Category::kAudio);
+    const int at = RowIndexOf(audio, Control::kSpeakers);
+    REQUIRE(at > 0);
+    const Section* output = Named(audio, "Output");
+    REQUIRE(output);
+    CHECK(output->rows[size_t(at)].label == "Speakers");
+    for (const char* query : {"surround", "dolby", "speakers"}) {
+        const auto found = SearchRows(*s.model, query, RowOptions{});
+        CHECK(std::ranges::any_of(found, [](const Section& section) {
+            return std::ranges::any_of(section.rows, [](const Row& r) {
+                return r.kind == RowKind::kControl && r.control == Control::kSpeakers;
+            });
+        }));
+    }
+}
+
 TEST_CASE("Song mix has a bar for each part, and a row that puts them all back") {
     Screen s;
     for (const Setting& part : SettingTable()) {

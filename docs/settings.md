@@ -343,6 +343,25 @@ down to hear yourself sing, or one instrument down to play it yourself.
 In `band3.toml` they're `mix_drums`, `mix_bass`, `mix_guitar`, `mix_keys`, `mix_vocals` and
 `mix_backing`.
 
+## Surround sound
+
+Rock Band 3 mixes its sound in 5.1: the crowd in the rear speakers, and parts of the song in the
+center one. You hear it in 5.1 when your default sound device is set up with surround speakers,
+and mixed down to stereo otherwise.
+
+On Windows, **Settings > Audio > Speakers** shows which. To get 5.1 over HDMI or from a sound
+card's own outputs, run `mmsys.cpl`, pick the device under Playback, choose **Configure** and
+**5.1 Surround**, then restart band3. An optical cable normally carries stereo only: band3
+doesn't encode Dolby Digital, so 5.1 over one needs a sound card that does (Dolby Digital Live).
+
+On Linux, band3 sends 5.1 to the system's sound server (PipeWire or PulseAudio), which mixes it
+down for stereo devices, so **Speakers** says **Set by your system**. To get 5.1, choose a 5.1
+surround profile for the device in your desktop's sound settings, or under Configuration in
+`pavucontrol`. `pipewire_audio` always plays in stereo.
+
+The game's own **Dolby Digital** switch (System Settings) did nothing on a PC, so band3 takes it
+out of the menu.
+
 ## Fullscreen
 
 **Alt+Enter** switches between the window and fullscreen, in the launcher and in game. Fullscreen
