@@ -5,6 +5,7 @@ is for but nobody builds. .github/workflows/nightly.yml applies it
 - src/base: two files read only x86-64's registers.
 - thirdparty/simde: on ARM it includes <windows.h> everywhere for a macro, and
   defines NOMINMAX again; clang has what it needs without.
+- thirdparty/excrypt: uses an x86-64 multiply on any 64-bit Windows.
 - CMakeLists.txt: a warning only this build has isn't an error.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
@@ -152,3 +153,16 @@ index be85177..9976966 100644
        __isb(_ARM64_BARRIER_SY);
      #else
        __asm__ __volatile__("isb\n");
+diff --git a/thirdparty/excrypt/src/fp61.hpp b/thirdparty/excrypt/src/fp61.hpp
+index 54a35df..2104820 100644
+--- a/thirdparty/excrypt/src/fp61.hpp
++++ b/thirdparty/excrypt/src/fp61.hpp
+@@ -73,7 +73,7 @@ FP61_FORCE_INLINE uint64_t Emulate64x64to128(uint64_t& r_hi, const uint64_t x, c
+   return (middle << 32) | static_cast<uint32_t>(p00);
+ }
+ 
+-#if defined(_MSC_VER) && defined(_WIN64)
++#if defined(_MSC_VER) && defined(_M_X64)
+ // Visual Studio 64-bit
+ 
+ # include <intrin.h>
