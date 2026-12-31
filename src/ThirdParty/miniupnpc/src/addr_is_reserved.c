@@ -11,7 +11,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || _MSC_VER >= 1600
+/* band3: Visual Studio 2010 on has it, and its ARM64 headers include it */
 #include <stdint.h>
 #else /* !defined(_MSC_VER) */
 typedef unsigned long uint32_t;
