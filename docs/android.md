@@ -94,9 +94,12 @@ On Linux or macOS. rexglue doesn't publish its SDK for Android, so that's built 
 You need what [building band3](building.md) needs for your system (without its SDK), and:
 
 - an Android NDK with Clang 20 or newer (r29 works), with its folder in `ANDROID_NDK_HOME`
-- the Android SDK's `platforms;android-34` and `build-tools;34.0.0`, with its folder in
+- the Android SDK's `platforms;android-34` and `build-tools;36.0.0`, with its folder in
   `ANDROID_HOME`
-- a JDK, 17 or newer, and `zip`
+- a JDK, 17 or 21, and `zip`
+
+Build tools 34, which rexglue's own guide names, can't package what JDK 21 compiles
+(`Unsupported class file major version 65`).
 
 Build the SDK, at the version `CMakeLists.txt` asks for, and link it into band3's folder:
 
