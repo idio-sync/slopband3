@@ -20,7 +20,10 @@ maintainers who made this possible.
 
 1. Download the latest nightly from [Releases](https://github.com/idio-sync/slopband3/releases/latest)
    and unzip it. On Windows, install the
-   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe). The
+   Apple Silicon macOS (`mac-arm64`) and 64-bit ARM Linux and Windows (`linux-arm64`,
+   `win-arm64`) zips are experimental: nobody has run them yet, so expect problems. On a Mac, see
+   the zip's `README.txt` first.
 2. Bring your own copy of Rock Band 3 for Xbox 360: an `.iso` or a Games on Demand copy, played as
    it is with nothing to extract. No game files are included.
 3. Start band3. The launcher opens on first run and sets the game up: pick your copy, then the
@@ -31,9 +34,9 @@ maintainers who made this possible.
 
 The nightlies also have an experimental [Android app](docs/android.md), played by tapping the notes.
 
-Requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If it doesn't
-start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it yourself,
-see [Building](docs/building.md).
+On x86-64, requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If
+it doesn't start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it
+yourself, see [Building](docs/building.md).
 
 ## Features
 

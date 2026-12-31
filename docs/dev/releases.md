@@ -18,7 +18,7 @@ builds' `.map` and `.pdb`, and the Android library with its symbols (`.so`), as 
 right away.
 
 A few more builds never hold the release back, and each adds its zip to it when it finishes:
-64-bit ARM Linux and Windows and, when a run asks for it, macOS, called untested, and the
+64-bit ARM Linux and Windows and Apple Silicon macOS, called untested, and the
 [Android app](../android.md), called experimental. The first Android or ARM Windows build after
 a new SDK version (or NDK, or `rexglue-win-arm64.patch`) takes longer, as it builds rexglue's
 SDK from source and caches it. A new run on main cancels one that's still building these.

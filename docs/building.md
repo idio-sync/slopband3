@@ -75,8 +75,8 @@ PlayStation and Wii instrument dongles need a udev rule to be readable by your u
 
 ## 64-bit ARM Linux and Windows, and macOS (untested)
 
-These build but haven't been run yet. The nightly makes all three, the macOS one only when a
-run asks for it, and calls them untested.
+Nobody has run these yet. The nightly tries all three every time, calls them untested, and
+goes out without one that doesn't build.
 
 64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
 arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
@@ -119,9 +119,9 @@ visualizer, Xbox One instruments and Content Import.
 
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
-macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
-paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
-mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+macOS 13.3, as the SDK's libraries do. The macOS code paths (`__APPLE__` in `src/`) were
+written without a Mac; CI's compile check compiles them on one, but nobody has run them.
+Off Windows band3 has mostly assumed Linux; `src/process_info.h` (the command line and executable, which
 Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
 Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
 what Apple's C++ library rejects without a Mac, the compile check
