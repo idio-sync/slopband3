@@ -357,7 +357,8 @@ jobs:
                 -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_CROSS_CONFIGS=Release \
                 -DCMAKE_DEFAULT_BUILD_TYPE=Release -DCMAKE_DEFAULT_CONFIGS=Release \
                 -DCMAKE_INSTALL_PREFIX="$(pwd -W)/.ci-target-sdk/win-arm64"
-          cmake --build .sdk-src/out/build/win-arm64 --target install
+          # -k: go on past errors, so one run shows them all
+          cmake --build .sdk-src/out/build/win-arm64 --target install -- -k 0
           rm -rf .sdk-src
 
       - name: Save ReXGlue SDK (Windows)
@@ -446,7 +447,8 @@ jobs:
                 -DBAND3_REQUIRE_PIPEWIRE=ON
 
       - name: Build
-        run: ninja -C out/build/${{ matrix.preset }}
+        # -k: go on past errors, so one run shows them all (or 50, if it's a header's)
+        run: ninja -C out/build/${{ matrix.preset }} -k 50
 
       - name: Cache stats
         # always(), but sccache is only there once its setup step has run

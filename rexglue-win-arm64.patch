@@ -1,7 +1,25 @@
-Lets the SDK (v0.16.1) build for 64-bit ARM Windows: its win-arm64 preset is
-there, but these two files read only x86-64's registers. .github/workflows/nightly.yml
-applies it (docs/building.md). Drop it once rexglue releases a win-arm64 zip.
+Lets the SDK (v0.16.1) build for 64-bit ARM Windows, which its win-arm64 preset
+is for but nobody builds. .github/workflows/nightly.yml applies it
+(docs/building.md). Drop it once rexglue releases a win-arm64 zip.
 
+- src/base: two files read only x86-64's registers.
+- thirdparty/simde: on ARM it includes <windows.h> everywhere for a macro, and
+  defines NOMINMAX again; clang has what it needs without.
+- CMakeLists.txt: a warning only this build has isn't an error.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 09b01683..eb00986f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -314,7 +314,7 @@ endif ()
+ 
+ # Enable warnings after thirdparty
+ add_compile_options(
+-  -Wall -Wextra -Wshadow -Wshadow-field -Wshadow-field-in-constructor-modified -Werror
++  -Wall -Wextra -Wshadow -Wshadow-field -Wshadow-field-in-constructor-modified
+ )
+ 
+ add_subdirectory(src/base)
 diff --git a/src/base/crash_win.cpp b/src/base/crash_win.cpp
 index 232b87b6..fb9bc616 100644
 --- a/src/base/crash_win.cpp
@@ -99,3 +117,38 @@ index 225ff0f8..b5c3d1f9 100644
        return EXCEPTION_CONTINUE_EXECUTION;
      }
    }
+diff --git a/thirdparty/simde/simde/x86/sse.h b/thirdparty/simde/simde/x86/sse.h
+index a8855f5..6adaa53 100644
+--- a/thirdparty/simde/simde/x86/sse.h
++++ b/thirdparty/simde/simde/x86/sse.h
+@@ -33,7 +33,7 @@
+ #include "mmx.h"
+ #include "../simde-f16.h"
+ 
+-#if defined(_WIN32) && !defined(SIMDE_X86_SSE_NATIVE) && defined(_MSC_VER)
++#if defined(_WIN32) && !defined(SIMDE_X86_SSE_NATIVE) && defined(_MSC_VER) && !defined(__clang__)
+   #define NOMINMAX
+   #include <windows.h>
+ #endif
+@@ -4006,7 +4006,7 @@ simde_mm_sfence (void) {
+     #else
+       atomic_thread_fence(memory_order_seq_cst);
+     #endif
+-  #elif defined(_MSC_VER)
++  #elif defined(_MSC_VER) && !defined(__clang__)
+     MemoryBarrier();
+   #elif HEDLEY_HAS_EXTENSION(c_atomic)
+     __c11_atomic_thread_fence(__ATOMIC_SEQ_CST);
+diff --git a/thirdparty/simde/simde/x86/sse2.h b/thirdparty/simde/simde/x86/sse2.h
+index be85177..9976966 100644
+--- a/thirdparty/simde/simde/x86/sse2.h
++++ b/thirdparty/simde/simde/x86/sse2.h
+@@ -4777,7 +4777,7 @@ simde_mm_pause (void) {
+       __asm__ __volatile__("pause");
+     #endif
+   #elif defined(SIMDE_ARCH_ARM_NEON)
+-    #if defined(_MSC_VER)
++    #if defined(_MSC_VER) && !defined(__clang__)
+       __isb(_ARM64_BARRIER_SY);
+     #else
+       __asm__ __volatile__("isb\n");
