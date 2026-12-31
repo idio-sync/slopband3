@@ -67,6 +67,12 @@ TEST_CASE("blitz: drums hit over and over fast change sides") {
     CHECK(Drums("k k k", 120) == "LLL");
 }
 
+TEST_CASE("blitz: notes hit together are one") {
+    CHECK(HitTogether({}).empty());
+    const std::vector<int> ticks{0, 0, 0, 120, 123, 240, 249, 250, 251};
+    CHECK(HitTogether(ticks) == std::vector<size_t>{0, 0, 0, 3, 3, 5, 5, 7, 7});
+}
+
 TEST_CASE("blitz: a roll is one lane") {
     std::vector<uint32_t> lanes{kLeft, kRight, kLeft, kRight, kLeft, kBoth};
     HoldRolls(std::vector<uint32_t>{0, 6, 6, 6, 0, 6}, lanes);
@@ -166,6 +172,15 @@ TEST_CASE("blitz: a long streak pays, more each time") {
     CHECK(run.Streak(0) == 0);
     CHECK_FALSE(run.OnFire());
     CHECK(run.Streak(31) == kBonusPoints);
+}
+
+TEST_CASE("blitz: a streak's bonuses stay well under what its notes score") {
+    Run run(Band(), Every20s());
+    int paid = 0;
+    for (int streak = 1; streak <= 500; streak++) paid += run.Streak(streak);
+    // at 25 a note and the first cap
+    CHECK(paid > 0);
+    CHECK(paid < 500 * 25 * kFirstCap / 2);
 }
 
 TEST_CASE("blitz: how far through the stretch the song is") {

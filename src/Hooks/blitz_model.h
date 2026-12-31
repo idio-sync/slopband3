@@ -25,6 +25,13 @@ const char* PartName(int part);
 
 // The lanes -------------------------------------------------------------------
 
+// Which notes are one: for each of `ticks`, in order, the first of the notes hit
+// together with it. RB3 keeps a drum hit with others as a note of its own, and a
+// chord's too if they're held for different times. As close as this is together,
+// as GameGemList::MergeChordGems has it.
+constexpr int kTogetherTicks = 10;
+std::vector<size_t> HitTogether(std::span<const int> ticks);
+
 // A drum chart on two lanes, one per note: the kick is the left and the snare
 // the right, each taking the cymbal or tom it's hit with along; hit alone, a
 // yellow is the left and the others the right, changing sides while they
@@ -59,11 +66,12 @@ std::vector<float> PlanStretches(std::span<const float> sections, float last_not
 constexpr int kFirstCap = 4;
 constexpr int kCapStep = 3;
 
-// the streak that starts paying, the notes between bonuses, the first bonus
-// and the most times over it one gets to be
+// The streak that starts paying, the notes between bonuses, the first bonus
+// and the most times over it one gets to be. At its most that's 50 a note, two
+// more on the multiplier: worth having, but not worth staying on an easy part for.
 constexpr int kBonusStreak = 30;
 constexpr int kBonusEvery = 10;
-constexpr int kBonusPoints = 250;
+constexpr int kBonusPoints = 50;
 constexpr int kBonusMost = 10;
 
 // One play of a song

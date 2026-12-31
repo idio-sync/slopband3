@@ -227,10 +227,17 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
     if (!playing) {
         // all but what the right stick is, which pausing doesn't change
         const bool bar = bar_;
+        // Start and Back were what they are in a song too
+        const auto notes = static_cast<uint16_t>(~(xbox::kStart | xbox::kBack));
+        const auto left_over = static_cast<uint16_t>((playing_ ? notes : left_over_) & pad.buttons);
         *this = {};
         bar_ = bar;
-        return pad;
+        left_over_ = left_over;
+        Gamepad360 out = pad;
+        out.buttons &= static_cast<uint16_t>(~left_over_);
+        return out;
     }
+    left_over_ = 0;
     if (settings.two_lanes) return ReadTwoLanes(pad, settings, now);
     uint32_t down = 0;
     for (const Analog& a : Analogs(pad)) {

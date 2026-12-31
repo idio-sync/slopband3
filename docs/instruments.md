@@ -88,10 +88,11 @@ It applies from the next song.
 
 - **LB** and **RB** change parts, in the order drums, bass, guitar, keys. The song starts on the
   part you picked. The highway changes to the new part's notes, and what you miss mutes that
-  instrument. The first notes after a change can go by without counting as misses. In a Big Rock
-  Ending the part stays as it is.
+  instrument. The first notes after a change can go by without counting as misses, and a wrong
+  press then doesn't end your streak. In a Big Rock Ending the part stays as it is.
 - Every part is on two lanes and played as in [Two lanes](#two-lanes-experimental), which needn't
-  be on. On drums the kick is on the left and the snare on the right.
+  be on. On drums the kick is on the left and the snare on the right, and drums hit together are
+  one note.
 - **Each part has its own multiplier.** Hitting its notes raises it, and a miss doesn't lower it.
 - **The checkpoints decide how high multipliers can go.** They start at up to 4x. At each
   checkpoint (the song's sections, short ones joined together) the limit becomes the lowest part's
@@ -100,7 +101,7 @@ It applies from the next song.
 - **Streaks pay.** 30 notes in a row, on any parts, earn bonus points, and so does every 10 after
   that, more each time until you miss.
 
-A panel beside the highway shows each part's multiplier, how close it is to the next, the limit
+A panel between the crowd meter and the highway shows each part's multiplier, how close it is to the next, the limit
 now and after the next checkpoint, and your streak. Parts in orange are the ones holding the limit
 back. Overdrive works as usual, with the phrases of the part you picked. Star scores are raised to
 suit the higher multipliers. You can't fail, there are no solos, and nobody can join until the song

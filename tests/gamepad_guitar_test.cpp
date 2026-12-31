@@ -121,6 +121,25 @@ TEST_CASE("outside a song the pad is as it is") {
     CHECK(guitar.Read(pad, Shoulders(true), false, t0) == pad);
 }
 
+TEST_CASE("what's held as a song pauses isn't pressed in the menu") {
+    for (const bool two_lanes : {false, true}) {
+        CAPTURE(two_lanes);
+        GamepadGuitar guitar;
+        const GamepadGuitar::Settings settings{.two_lanes = two_lanes};
+        const auto menu = [&](uint16_t buttons) {
+            return guitar.Read(Pad(buttons), settings, false, t0).buttons;
+        };
+        guitar.Read(Pad(xbox::kButtonA | xbox::kDpadDown), settings, true, t0);
+        CHECK(menu(xbox::kButtonA | xbox::kDpadDown | xbox::kStart) == xbox::kStart);
+        // another button is a press of its own, and so is one pressed again
+        CHECK(menu(xbox::kButtonA | xbox::kButtonB) == xbox::kButtonB);
+        CHECK(menu(0) == 0);
+        CHECK(menu(xbox::kButtonA) == xbox::kButtonA);
+        // and playing again, all of them are the guitar's
+        CHECK(guitar.Read(Pad(xbox::kButtonA), settings, true, t0).buttons != 0);
+    }
+}
+
 TEST_CASE("a trigger at its edge stays the fret it was") {
     GamepadGuitar guitar;
     const auto settings = Shoulders();
@@ -208,6 +227,8 @@ TEST_CASE("the strum on other buttons: they do nothing else, and the d-pad stops
     CHECK(guitar.Read(Pad(xbox::kButtonB | xbox::kLeftShoulder), settings, true, t0) ==
           Played(xbox::kDpadDown | kFrets[kGreen]));
     CHECK(guitar.Read(Pad(kStrums), settings, true, t0) == Played(0));
+    // once out of the song and let go
+    guitar.Read(Pad(0), settings, false, t0);
     CHECK(guitar.Read(Pad(kStrums), settings, false, t0) == Pad(kStrums));
 }
 

@@ -13,8 +13,8 @@
 namespace band3::blitz {
 
 namespace {
-// where it goes in the game's 1280x720 picture, clear of the highway
-constexpr float kLeft = 40, kTop = 268;
+// where it goes in the game's 1280x720 picture, between the crowd meter and the highway
+constexpr float kLeft = 124, kTop = 268;
 // how long a checkpoint and a bonus show, in seconds
 constexpr double kCheckpointShows = 1.5, kBonusShows = 1.2;
 

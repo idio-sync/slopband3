@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -53,6 +54,10 @@
 
 extern "C" void __imp__GemPlayer__Poll(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemPlayer__ChangeDifficulty(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GemPlayer__Miss(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GemPlayer__SpuriousMiss(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__GemPlayer__Pass(PPCContext& ctx, uint8_t* base);
+extern "C" void __imp__MsgSource__Export_827677D8(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemPlayer__CheckSolo(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__GemPlayer__HandleSoloGem(PPCContext& ctx, uint8_t* base);
 extern "C" void __imp__Player__GetIndividualMultiplier(PPCContext& ctx, uint8_t* base);
@@ -114,16 +119,28 @@ constexpr uint32_t kRawPhrase_End = 12;
 // FillInfo: mFills (12 bytes each: start tick +0, end tick +4) +16
 constexpr uint32_t kFillInfo_Fills = 16;
 constexpr uint32_t kFillSize = 12;
-// GemPlayer: mGemStatus +776, mTrack (GemTrack*) +0x3A4; GemStatus: notes hit
-// +12, missed +16
+// GemPlayer: mGemStatus +776, mTrack (GemTrack*) +0x3A4; GemStatus: a byte of
+// flags a note +0, notes hit +12, missed +16. Its BeatMatchSink, which the
+// notes' results are called on, is +768.
+constexpr uint32_t kGemPlayer_Sink = 768;
+constexpr uint32_t kGemStatus_Ignored = 8;
 constexpr uint32_t kGemPlayer_GemStatus = 776;
 constexpr uint32_t kGemPlayer_Track = 0x3A4;
 constexpr uint32_t kGemStatus_Hits = 12;
 constexpr uint32_t kGemStatus_Misses = 16;
+// the message GemPlayer::Pass sends (a static Message, its DataArray* +4)
+constexpr uint32_t kPassMessage = 0x82E02FD0;
+// GemTrackDir: its StreakMeter* +64. StreakMeter: the multiplier +476, and the
+// one its number was last set to +824
+constexpr uint32_t kTrackDir_StreakMeter = 64;
+constexpr uint32_t kStreakMeter_Multiplier = 476;
+constexpr uint32_t kStreakMeter_Shown = 824;
 // Performer: mStats +0x10, whose notes ignored are at +0xC
 constexpr uint32_t kPlayer_NotesIgnored = 0x10 + 0xC;
-// MasterAudio: its SongData* +56
+// MasterAudio as its BeatMasterSink, 4 bytes in, which SetTrack is called on: its
+// SongData* +56. ResetTrack and SetFX take the MasterAudio itself.
 constexpr uint32_t kMasterAudio_SongData = 56;
+constexpr uint32_t kMasterAudio_Sink = 4;
 // Scoring: mStarThresholds (vector<int>), the band's, +192. PlayerScoreInfo, 32
 // bytes: the player's thresholds (vector<int>) +20
 constexpr uint32_t kScoring_Thresholds = 192;
@@ -139,6 +156,14 @@ constexpr int kSustainGapTicks = 60;
 // changing parts lets this much of the new one go by without a miss, for the
 // player to see what's coming
 constexpr float kGraceMs = 300;
+// and what's played on the last of those notes comes up to this much later
+constexpr float kGraceLateMs = 100;
+// before any time in a song, whose count-in is under 0
+constexpr float kNoGrace = std::numeric_limits<float>::lowest();
+// Rock Band 3 Deluxe takes the number off the streak meter at the song's first
+// miss, as it's 1x from there in any other game. How long after to put it back,
+// once the meter has finished.
+constexpr float kNumberBackMs = 500;
 // a song without sections has a checkpoint this often
 constexpr float kTimeStretchMs = 30000;
 // the streak meter's most, past any song's
@@ -163,16 +188,20 @@ struct Song {
     blitz::Run run;
     double star_scale = 1;
     // the notes hit and missed as last read; -1 to read them afresh
-    int hits = -1, misses = 0;
+    int hits = -1;
     int streak = 0;  // the game's, as it last showed it
+    int last_streak = 0;  // and as it was a frame before
     uint32_t streak_dir = 0;  // the highway's BandTrack, which shows it
+    float grace_until = kNoGrace;  // what's played before this isn't a miss
+    bool broken = false;      // the streak has been, since the song started
+    float number_back_at = -1;  // when to put the streak meter's number back
 };
 Song g_song;
 // the song is being loaded for Blitz, and it's ready
 bool g_loading = false;
 std::atomic<bool> g_on{false};
-// the game's MasterAudio and the player's UserGuid, as the player last took
-// their stem
+// the game's MasterAudio (its BeatMasterSink) and the player's UserGuid, as the
+// player last took their stem
 struct Owner {
     uint32_t audio = 0;
     int32_t track = -1;
@@ -182,6 +211,7 @@ struct Owner {
 Owner g_owner;
 uint32_t g_scoring = 0;  // the Scoring that last worked out the star scores
 bool g_showing_streak = false;  // in our GemTrackDir::SetStreak
+bool g_passing_ignored = false;  // in GemPlayer::Pass, with a note let go by
 
 std::mutex g_now_mutex;
 blitz::Snapshot g_now;
@@ -255,10 +285,41 @@ std::vector<uint32_t> RollsOf(const PPCContext& ctx, uint8_t* base, uint32_t son
     return rolls;
 }
 
+// Makes one note of each lot hit together, with all their slots, held as long as
+// the longest
+void JoinChords(uint8_t* base, uint32_t list) {
+    const Gems gems = GemsOf(base, list);
+    std::vector<int> ticks(gems.count);
+    for (uint32_t i = 0; i < gems.count; i++) {
+        ticks[i] = static_cast<int32_t>(REX_LOAD_U32(gems.At(i) + kGem_Tick));
+    }
+    const std::vector<size_t> first = blitz::HitTogether(ticks);
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < gems.count; i++) {
+        const uint32_t gem = gems.At(i);
+        if (first[i] == i) {
+            // a note owns nothing, so its bytes are all of it
+            if (count != i) std::memcpy(base + gems.At(count), base + gem, kGemSize);
+            count++;
+            continue;
+        }
+        const uint32_t chord = gems.At(count - 1);
+        REX_STORE_U32(chord + kGem_Slots, REX_LOAD_U32(chord + kGem_Slots) | REX_LOAD_U32(gem + kGem_Slots));
+        if (REX_LOAD_U16(gem + kGem_DurationTicks) > REX_LOAD_U16(chord + kGem_DurationTicks)) {
+            REX_STORE_U16(chord + kGem_DurationTicks, REX_LOAD_U16(gem + kGem_DurationTicks));
+            REX_STORE_U16(chord + kGem_DurationMs, REX_LOAD_U16(gem + kGem_DurationMs));
+            const uint8_t flags = REX_LOAD_U8(chord + kGem_Flags) & static_cast<uint8_t>(~kGemNoSustain);
+            REX_STORE_U8(chord + kGem_Flags, flags | (REX_LOAD_U8(gem + kGem_Flags) & kGemNoSustain));
+        }
+    }
+    if (count != gems.count) REX_STORE_U32(list + kGemList_End, gems.At(count));
+}
+
 // Puts another part's chart on two lanes, for a guitar's highway: no HOPOs or
 // cymbals, and no note held into the next, as keys can be
 void MakePlayable(const PPCContext& ctx, uint8_t* base, uint32_t song_data, int32_t track, int part,
                   uint32_t difficulty, uint32_t list) {
+    JoinChords(base, list);
     const Gems gems = GemsOf(base, list);
     std::vector<two_lanes::Note> notes(gems.count);
     for (uint32_t i = 0; i < gems.count; i++) {
@@ -378,6 +439,9 @@ void DealCharts(uint8_t* base, Song& song) {
         blitz::StarScale(charts, song.stretches, song.own, song.own == blitz::kBass ? 6 : 4);
     song.current = song.own;
     song.hits = -1;
+    song.broken = false;
+    song.grace_until = kNoGrace;
+    song.number_back_at = -1;
 }
 
 // scales a vector<int> of star scores
@@ -415,14 +479,14 @@ void TakeStem(const PPCContext& ctx, uint8_t* base, int part) {
                        REX_LOAD_U32(g_owner.audio + kMasterAudio_SongData) == g_song.song_data;
     const auto reset = [&](bool playing) {
         PPCContext call = CallContext(ctx);
-        call.r3.u64 = g_owner.audio;
+        call.r3.u64 = g_owner.audio - kMasterAudio_Sink;
         call.r4.s64 = g_song.track;
         call.r5.u64 = playing;
         MasterAudio__ResetTrack_8277F918(call, base);
     };
     const auto reverb = [&](bool on) {
         PPCContext call = CallContext(ctx);
-        call.r3.u64 = g_owner.audio;
+        call.r3.u64 = g_owner.audio - kMasterAudio_Sink;
         call.r4.s64 = g_song.track;
         call.r5.u64 = 1;  // kFXCore1, as GemPlayer::SetReverb
         call.r6.u64 = on;
@@ -464,6 +528,7 @@ void ChangePart(const PPCContext& ctx, uint8_t* base, uint32_t player, float ms,
     GemPlayer__FinishAllHeldNotes(call, base);
     TakeStem(ctx, base, part);
     g_song.current = part;
+    g_song.grace_until = ms + kGraceMs + kGraceLateMs;
 
     call = CallContext(ctx);
     call.r3.u64 = song_db;
@@ -542,6 +607,16 @@ void ShowOnMeter(const PPCContext& ctx, uint8_t* base) {
     GemTrackDir__SetStreak(call, base);
 }
 
+// Puts the streak meter's number back (kNumberBackMs), as if the multiplier had
+// just gone up to what it is
+void BringNumberBack(const PPCContext& ctx, uint8_t* base) {
+    const uint32_t meter = g_song.streak_dir ? REX_LOAD_U32(g_song.streak_dir + kTrackDir_StreakMeter) : 0;
+    if (!meter) return;
+    REX_STORE_U32(meter + kStreakMeter_Multiplier, 1);
+    REX_STORE_U32(meter + kStreakMeter_Shown, 1);
+    ShowOnMeter(ctx, base);
+}
+
 // Each frame ---------------------------------------------------------------------
 
 void AddPoints(const PPCContext& ctx, uint8_t* base, uint32_t player, int points) {
@@ -592,6 +667,16 @@ void KeepScore(const PPCContext& ctx, uint8_t* base, uint32_t player, float ms) 
                      run.Stretches() - 1, ms / 1000, run.Cap());
         std::lock_guard lock(g_now_mutex);
         g_now.checkpoints++;
+    }
+    // the song's first miss
+    if (!g_song.broken && g_song.streak < g_song.last_streak) {
+        g_song.broken = true;
+        g_song.number_back_at = ms + kNumberBackMs;
+    }
+    g_song.last_streak = g_song.streak;
+    if (g_song.number_back_at >= 0 && ms >= g_song.number_back_at) {
+        g_song.number_back_at = -1;
+        BringNumberBack(ctx, base);
     }
     if (const int bonus = run.Streak(g_song.streak)) {
         AddPoints(ctx, base, player, bonus);
@@ -684,7 +769,10 @@ void OnRestart() {
     // on whichever part it was; the charts don't change
     g_song.run.Reset();
     g_song.hits = -1;
-    g_song.streak = 0;
+    g_song.streak = g_song.last_streak = 0;
+    g_song.broken = false;
+    g_song.grace_until = kNoGrace;
+    g_song.number_back_at = -1;
     band3::input::TakePartSteps();
     std::lock_guard lock(g_now_mutex);
     g_now = {};
@@ -761,6 +849,47 @@ extern "C" REX_FUNC(GemPlayer__Poll)
     const PPCContext saved = ctx;
     __imp__GemPlayer__Poll(ctx, base);
     KeepScore(saved, base, player, ms);
+}
+
+// The notes' results, called on the player's BeatMatchSink. The first moments of
+// a part (kGraceMs) are for finding your place, so what's played then on a note
+// let go by, or on none, doesn't end the streak.
+//
+// GemPlayer::Miss(float ms, int track, int slot, int note, ...) and
+// SpuriousMiss(float ms, ...): a strum that hit nothing
+extern "C" REX_FUNC(GemPlayer__Miss)
+{
+    if (IsBlitzer(base, ctx.r3.u32 - kGemPlayer_Sink) && ctx.f1.f64 < g_song.grace_until) return;
+    __imp__GemPlayer__Miss(ctx, base);
+}
+
+extern "C" REX_FUNC(GemPlayer__SpuriousMiss)
+{
+    if (IsBlitzer(base, ctx.r3.u32 - kGemPlayer_Sink) && ctx.f1.f64 < g_song.grace_until) return;
+    __imp__GemPlayer__SpuriousMiss(ctx, base);
+}
+
+// GemPlayer::Pass(float ms, int track, int note, bool): a note gone by. For one
+// let go by it costs nothing, but still sends the message, which Rock Band 3
+// Deluxe's streak counter and full combo take for a miss.
+extern "C" REX_FUNC(GemPlayer__Pass)
+{
+    const uint32_t player = ctx.r3.u32 - kGemPlayer_Sink;
+    bool ignored = false;
+    if (IsBlitzer(base, player) && ctx.r6.s32 >= 0) {
+        const uint32_t flags = REX_LOAD_U32(REX_LOAD_U32(player + kGemPlayer_GemStatus));
+        ignored = REX_LOAD_U8(flags + ctx.r6.u32) & kGemStatus_Ignored;
+    }
+    const bool was = std::exchange(g_passing_ignored, ignored);
+    __imp__GemPlayer__Pass(ctx, base);
+    g_passing_ignored = was;
+}
+
+// MsgSource::Export(DataArray* message, bool)
+extern "C" REX_FUNC(MsgSource__Export_827677D8)
+{
+    if (g_passing_ignored && ctx.r4.u32 == REX_LOAD_U32(kPassMessage + 4)) return;
+    __imp__MsgSource__Export_827677D8(ctx, base);
 }
 
 // GemPlayer::ChangeDifficulty(Difficulty): the pause menu's, which starts the

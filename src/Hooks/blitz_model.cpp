@@ -14,6 +14,14 @@ const char* PartName(int part) {
     }
 }
 
+std::vector<size_t> HitTogether(std::span<const int> ticks) {
+    std::vector<size_t> first(ticks.size());
+    for (size_t i = 1; i < ticks.size(); i++) {
+        first[i] = ticks[i] - ticks[first[i - 1]] < kTogetherTicks ? first[i - 1] : i;
+    }
+    return first;
+}
+
 std::vector<uint32_t> ReduceDrums(std::span<const two_lanes::Note> notes) {
     using two_lanes::kBoth, two_lanes::kLeft, two_lanes::kRight;
     constexpr uint32_t kKick = 1, kSnare = 2, kYellow = 4;

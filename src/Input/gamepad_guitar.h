@@ -111,8 +111,9 @@ public:
     // that frets, strums or whammies does nothing else, and the guitar's own
     // for them nothing unless they're chosen; the rest are as they are.
     // `playing`: a song is being played (SongBeingPlayed); otherwise the pad
-    // comes back as it is. The frets held as a song starts or resumes aren't
-    // strummed.
+    // comes back as it is, but for the buttons held as the song paused or ended:
+    // they were notes, and are let go until pressed again, so a menu doesn't take
+    // them. The frets held as a song starts or resumes aren't strummed.
     Gamepad360 Read(const Gamepad360& pad, const Settings& settings, bool playing,
                     Clock::time_point now);
 
@@ -126,6 +127,8 @@ private:
     bool Held(const Gamepad360& pad, PadButton button) const;
 
     bool playing_ = false;
+    // the buttons held since the song paused or ended
+    uint16_t left_over_ = 0;
     // the right stick is a guitar's bar (kBarAtRest), until the player's pad goes
     bool bar_ = false;
     // the triggers and stick directions held, as bits (1 << PadButton)
