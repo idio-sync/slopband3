@@ -228,6 +228,19 @@ band3_setup_compile(band3 ${CMAKE_CURRENT_SOURCE_DIR})
 
 # the app itself: out/build/<preset>/band3_android/band3_android.apk
 if(ANDROID)
+    # after the SDK's own step, which copies its libraries beside band3's: the
+    # app packs those copies. It takes SDL's and the C++ library from where they
+    # were built, so theirs are listed after, which replaces them
+    set(band3_libcxx "${CMAKE_SYSROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}/libc++_shared.so")
+    add_custom_command(TARGET band3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DSTRIP=${CMAKE_STRIP}" "-DLIB_DIR=$<TARGET_FILE_DIR:band3>"
+            "-DBAND3=$<TARGET_FILE:band3>" "-DSYMBOLS=${CMAKE_CURRENT_BINARY_DIR}/symbols/libband3.so"
+            "-DEXTRA=${band3_libcxx}" -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_strip.cmake
+        VERBATIM)
+    set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_strip.cmake)
+    set_property(TARGET band3 APPEND PROPERTY REXGLUE_RUNTIME_FILES
+        "$<TARGET_FILE_DIR:band3>/libc++_shared.so")
     rexglue_add_android_apk(band3_android
         TARGET band3
         PACKAGE io.github.idio_sync.slopband3

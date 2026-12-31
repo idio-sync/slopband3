@@ -151,6 +151,17 @@ class LinuxTest(unittest.TestCase):
         self.assertEqual(self.symbolizer().run(lines)[1], "  #00 band3+0x1234")
         self.assertTrue(any("ffff" in w for w in self.warnings))
 
+    def test_names_an_android_reports_frames(self):
+        lines = ["=== band3 v1.2 | band3 build-id 0a1b2c3d | started x UTC | pid 1 ===",
+                 "  #00 libband3.so+0x1234 (fn+0x8)",
+                 "  #01 guest 0x82517400 (libband3.so+0x5678)",
+                 "  #02 librexkernel.so+0x1234"]
+        out = self.symbolizer().run(lines)
+        self.assertEqual(out[1], "  #00 libband3.so+0x1234 [Band3App::OnPostSetup()] (fn+0x8)")
+        self.assertEqual(out[2], "  #01 guest 0x82517400 (libband3.so+0x5678 [App_dt])")
+        self.assertEqual(out[3], lines[3])
+        self.assertEqual(self.warnings, [])
+
     def test_windows_frames_arent_linux_ones(self):
         self.assertIsNone(symbolize.ELF_FRAME.search("  #01 band3.exe+0x1104"))
 
