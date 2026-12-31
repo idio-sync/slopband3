@@ -13,6 +13,7 @@
 #include <rex/settings_registry.h>
 
 #include "src/sdk_compat/cvar.h"
+#include "src/sdk_compat/folders.h"
 #include "src/sdk_compat/kernel.h"
 
 REXCVAR_DEFINE_BOOL(t_flag, true, "Test", "A test flag");
@@ -175,6 +176,49 @@ TEST_CASE("OldFolderNamesInConfigFile") {
   (void)(*registry.Find("app.cache_root"))->Reset();
   REQUIRE(static_cast<bool>(registry.SetText(rex::SettingLayer::kFile, "cache_root", "D:/old_cache")));
   CHECK(FullText("app.cache_root") == "D:/old_cache");
+}
+
+// The user data folder's default is written {app.root}/user. The launcher takes
+// the folder it stands for: compared as written with the default folder it
+// looked changed, and a save put {app.root}/user into band3.toml.
+TEST_CASE("FolderReferencesResolved") {
+  Fresh fresh;
+  (void)(*rex::GetSettingsRegistry().Find("app.user_root"))->Reset();
+  (void)(*rex::GetSettingsRegistry().Find("app.cache_root"))->Reset();
+  CHECK(rex::cvar::GetFlagByName("user_data_root") == "{app.root}/user");
+  CHECK(rex::cvar::GetFlagResolved("user_data_root") ==
+        rex::string::PathToUTF8(REX_PATHS().user_root.Get()));
+  CHECK(rex::cvar::GetFlagResolved("cache_root") ==
+        rex::string::PathToUTF8(REX_PATHS().cache_root.Get()));
+  // a path that names nothing stays as written, and so does what isn't a path
+  CHECK(rex::cvar::SetFlagByName("user_data_root", "saves"));
+  CHECK(rex::cvar::GetFlagResolved("user_data_root") == "saves");
+  CHECK(rex::cvar::GetFlagResolved("t_str") == "d");
+}
+
+// band3.toml's folders at startup: a relative one is beside band3_config.ini or
+// band3, and one that names another setting is the SDK's to work out. Taken for
+// a relative one, {app.root}/user became C:/band3/C:/band3/user, and the saves
+// weren't found.
+TEST_CASE("SavedFoldersAtStartup") {
+  Fresh fresh;
+  auto& registry = rex::GetSettingsRegistry();
+  (void)REX_PATHS();
+  rex::SettingBase& user = **registry.Find("app.user_root");
+  const std::filesystem::path anchor = std::filesystem::temp_directory_path() / "band3_anchor";
+  (void)user.Reset();
+  const std::filesystem::path by_default = REX_PATHS().user_root.Get();
+  REQUIRE(by_default.is_absolute());
+
+  REQUIRE(static_cast<bool>(user.SetText(rex::SettingLayer::kFile, "{app.root}/user")));
+  band3::sdk::ResolveFolder("app.user_root", rex::SettingLayer::kFile, anchor);
+  CHECK(REX_PATHS().user_root.Get() == by_default);
+
+  (void)user.Reset();
+  REQUIRE(static_cast<bool>(user.SetText(rex::SettingLayer::kFile, "saves")));
+  band3::sdk::ResolveFolder("app.user_root", rex::SettingLayer::kFile, anchor);
+  CHECK(REX_PATHS().user_root.Get() == anchor / "saves");
+  (void)user.Reset();
 }
 
 // a name the SDK retired with nothing in its place: v0.16's registry takes the

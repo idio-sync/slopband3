@@ -10,6 +10,7 @@
 #include <set>
 
 #include <rex/logging/logger.h>
+#include <rex/string/text.h>
 
 namespace band3::sdk_compat {
 
@@ -411,6 +412,16 @@ std::string GetFlagByName(std::string_view name) {
   std::lock_guard lock(Mutex());
   if (SettingBase* s = Resolve(name)) return s->GetText();
   return {};
+}
+
+std::string GetFlagResolved(std::string_view name) {
+  std::lock_guard lock(Mutex());
+  SettingBase* s = Resolve(name);
+  if (!s) return {};
+  std::string text = s->GetText();
+  // as written unless it names a setting, so a path keeps the form it was given in
+  if (s->GetType() != SettingType::kPath || text.find('{') == std::string::npos) return text;
+  return rex::string::PathToUTF8(static_cast<Setting<std::filesystem::path>&>(*s).Get());
 }
 
 Source GetFlagSource(std::string_view name) {

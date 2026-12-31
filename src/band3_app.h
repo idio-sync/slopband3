@@ -106,6 +106,7 @@
 #include "Video/music_video_icon.h"
 #include "sdk_compat/cvar.h"
 #include "sdk_compat/filesystem.h"
+#include "sdk_compat/folders.h"
 #include "sdk_compat/kernel.h"
 #include "sdk_compat/ui_host.h"
 
@@ -161,7 +162,7 @@ class Band3App : public rex::app::TitleApp {
     from_ini("app.cache_root", band3::ReadIniString("cache_root"));
     // the folders with nothing set in band3.toml, the environment or the
     // command line, which apply after this: the launcher's defaults
-    default_folders_ = {rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")),
+    default_folders_ = {rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")),
                         band3::sdk::UserRoot()};
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
@@ -229,7 +230,7 @@ class Band3App : public rex::app::TitleApp {
     }
     for (const char* folder : {"title.game_root", "app.user_root", "app.cache_root"}) {
       if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
-      ResolveFolder(folder, rex::SettingLayer::kFile);
+      band3::sdk::ResolveFolder(folder, rex::SettingLayer::kFile, band3::IniAnchor());
     }
     // the Steam Deck's defaults, for what those left unset: before the drivers
     // are picked, as they choose the renderer and with it the graphics driver
@@ -239,18 +240,6 @@ class Band3App : public rex::app::TitleApp {
     // sound goes out (pipewire_audio, or SDL's buffers)
     band3::audio::SetUpOutput();
     return rex::app::TitleApp::GetCrashOptions();
-  }
-
-  // A folder saved relative (band3.toml, the launcher) is relative to
-  // band3_config.ini's folder, or band3's own without one (paths.h); the SDK
-  // would take it from the folder band3 was started in.
-  static void ResolveFolder(const char* setting, rex::SettingLayer layer) {
-    const std::string value = rex::cvar::GetFlagByName(setting);
-    if (value.empty() || rex::string::to_path(value).is_absolute()) return;
-    const std::string resolved = rex::string::PathToUTF8(band3::paths::Resolve(value, band3::IniAnchor()));
-    if (auto set = rex::GetSettingsRegistry().SetText(layer, setting, resolved); !set) {
-      REXLOG_WARN("Folders: {} stays {} ({})", setting, value, set.error().GetDescription());
-    }
   }
 
   // the systems run and every settings layer has applied
@@ -284,7 +273,7 @@ class Band3App : public rex::app::TitleApp {
 #endif
     if (REXCVAR_GET(test_port) == 0) report_crash_ = band3::crash_trace::ShowLastCrashNotice();
 
-    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
+    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")));
     band3::SetUserDataRoot(band3::sdk::UserRoot());
     // the version of the game over the player's copy, before anything reads it
     band3::content::RecoverVersions(band3::GameVersionsFolder(band3::sdk::UserRoot()));
@@ -293,7 +282,7 @@ class Band3App : public rex::app::TitleApp {
     REXLOG_INFO("Folders: game data {}, user data {}, cache {} (ini: {})",
                 rex::string::PathToUTF8(band3::GameDataRoot()),
                 rex::string::PathToUTF8(band3::sdk::UserRoot()),
-                rex::cvar::GetFlagByName("app.cache_root"),
+                rex::cvar::GetFlagResolved("app.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
     // the window's picture follows the graphics driver the SDK started (band3's
     // sets native-only in its Initialize, before this); F8 and the renderer
@@ -562,8 +551,8 @@ class Band3App : public rex::app::TitleApp {
             // not the folders in use: a save leaves out what's at its default
             .path_defaults = default_folders_,
             .anchor = band3::IniAnchor(),
-            .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")); },
-            .user_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("app.user_root")); },
+            .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")); },
+            .user_data_root = [] { return band3::sdk::UserRoot(); },
             .refresh_rate =
                 [this] { return band3::launcher::DisplayRefreshRate(NativeWindowHandle()); },
             .native_window = [this] { return NativeWindowHandle(); },
@@ -664,8 +653,8 @@ class Band3App : public rex::app::TitleApp {
     band3::launcher::CloseMicMeters();
     band3::settings::SnapshotStartupSettings();
     band3::AddSettingArgs();
-    ResolveFolder("title.game_root", rex::SettingLayer::kRuntime);
-    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
+    band3::sdk::ResolveFolder("title.game_root", rex::SettingLayer::kRuntime, band3::IniAnchor());
+    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")));
     // not inside the launcher's draw, which this runs in, but in the next
     // frame's (another dialog's): its textures go where no overlay render
     // overlaps, whichever GPU draws the overlays
