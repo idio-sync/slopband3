@@ -201,7 +201,7 @@ TEST_CASE("an empty LAN list says it's looking, and why it can't when it can't")
     status.running = true;
     std::vector<LanRow> rows = LanRows(status);
     REQUIRE(rows.size() == 1);
-    CHECK(rows[0].name == "Looking for games on this network...");
+    CHECK(rows[0].name == "Looking for LAN games...");
     CHECK(rows[0].detail.empty());
     // nothing to join
     CHECK(rows[0].session == 0);
@@ -209,7 +209,7 @@ TEST_CASE("an empty LAN list says it's looking, and why it can't when it can't")
     status.error = "UDP port 9110 couldn't be opened (error 10048)";
     rows = LanRows(status);
     REQUIRE(rows.size() == 1);
-    CHECK(rows[0].name == "Can't look for games on this network");
+    CHECK(rows[0].name == "Couldn't scan for LAN games");
     CHECK(rows[0].detail == "UDP port 9110 couldn't be opened (error 10048)");
     CHECK(rows[0].session == 0);
 }
@@ -255,7 +255,7 @@ TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     using band3::rooms::PortCheck;
     using band3::rooms::State;
     band3::rooms::Status s = Rooms(State::kLoggedIn);
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: checked once you're online");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: checked once online");
     s.game_socket_seen = true;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
     s.port_check = PortCheck::kChecking;
@@ -267,7 +267,7 @@ TEST_CASE("the Rooms menu's port line says whether players reach the game") {
     CHECK(RoomsPortLine(s, 9103) == "Port 9203: closed");
     s = Rooms(State::kLoggedIn);
     s.port_check = PortCheck::kUnsupported;
-    CHECK(RoomsPortLine(s, 9203) == "Port 9203: this server can't check it");
+    CHECK(RoomsPortLine(s, 9203) == "Port 9203: server doesn't support port checks");
     // not logged in: nothing to say
     CHECK(RoomsPortLine(Rooms(State::kConnecting), 9103).empty());
 }
@@ -278,15 +278,15 @@ TEST_CASE("the Rooms menu's port line says the check waits for the router to ope
     band3::rooms::Status s = Rooms(State::kLoggedIn);
     s.game_socket_seen = true;
     s.port_opening = true;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening on router...");
     // an earlier check's answer is old news until the port's open again
     s.port_check = PortCheck::kClosed;
     s.port_check_port = 9103;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening it on the router...");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: opening on router...");
     s.port_check = PortCheck::kChecking;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: checking...");
     s.port_check = PortCheck::kUnsupported;
-    CHECK(RoomsPortLine(s, 9103) == "Port 9103: this server can't check it");
+    CHECK(RoomsPortLine(s, 9103) == "Port 9103: server doesn't support port checks");
     s.port_check = PortCheck::kNotChecked;
     s.port_opening = false;
     CHECK(RoomsPortLine(s, 9103) == "Port 9103: not checked yet");
@@ -357,7 +357,7 @@ TEST_CASE("the Rooms menu's footer names the server and warns of another port") 
     using band3::rooms::State;
     CHECK(RoomsFooter(Rooms(State::kLoggedIn), 9103) == "rooms.example, logged in");
     CHECK(RoomsFooter(Rooms(State::kDisconnected), 9203) ==
-          "rooms.example, disconnected. liveless_port is 9203, but joins by code come to 9103");
+          "rooms.example, disconnected. liveless_port is 9203, but room-code joins use port 9103");
 }
 
 TEST_CASE("Discord's notices become one banner, each the next step") {

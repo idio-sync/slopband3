@@ -421,7 +421,7 @@ void RoomsScreen::DrawKeyboard(ImDrawList* dl, const Page& page) {
     const OnScreenKeyboard::Result result = DrawKeyboardPanel(
         dl, page, keyboard_,
         KeyboardPanel{.heading = "Join a Friend",
-                      .hint = "Their code: up to 8 letters and digits.",
+                      .hint = "Enter their room code (up to 8 letters and numbers).",
                       .x = kKeysLeft + 30,
                       .y = kKeysTop + 30,
                       .width = inner},

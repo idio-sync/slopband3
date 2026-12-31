@@ -25,9 +25,9 @@ constexpr float kLeft = 40, kRight = 890, kTop = 140, kBottom = 652;
 constexpr float kBandHeight = 34, kRowHeight = 40, kRowPitch = 41, kGap = 6;
 constexpr float kBodyLeft = 932, kBodyWidth = 298;
 
-constexpr const char* kFilterNames[] = {"Every song", "Without a video", "With a video", "Not synced",
-                                        "Not sure",   "Under 720p",      "To review",    "No official video",
-                                        "Flagged",    "Failed",          "Files named for no song"};
+constexpr const char* kFilterNames[] = {"All songs",  "No video",  "Has video",         "Not synced",
+                                        "Not sure",   "Under 720p", "To review",        "No official video",
+                                        "Flagged",    "Failed",    "Unmatched files"};
 // a video under this many lines is offered a sharper copy
 constexpr int kSharpLines = 720;
 constexpr const char* kSortNames[] = {"Title", "Artist"};
@@ -68,7 +68,7 @@ const char* StateText(State state) {
     switch (state) {
     case State::kSynced: return "Synced";
     case State::kNotSure: return "Not sure";
-    case State::kSetByHand: return "Set by hand";
+    case State::kSetByHand: return "Manual";
     case State::kNotSynced: return "Not synced";
     case State::kFinding: return "Finding";
     case State::kWaiting: return "Waiting";
@@ -151,21 +151,21 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     const video::VideoJobsProgress p = video::VideoJobsNow();
     if (p.running || p.waiting > 0) {
         out.push_back({Item::kFindAll, std::format("Finding videos: {} of {}", p.done, p.total), -1,
-                       p.paused ? "Go on" : "Pause"});
+                       p.paused ? "Resume" : "Pause"});
     } else {
         // what it waits on, before it can run
         const video::YtDlpState yt = video::YtDlpNow(false);
-        const char* waits = library_.Songs().empty()           ? "Start the game once first"
+        const char* waits = library_.Songs().empty()           ? "Launch game once first"
                             : !yt.checking && yt.version.empty() ? "Needs yt-dlp"
                                                                  : "";
-        out.push_back({Item::kFindAll, "Find videos for every song", -1, *waits ? waits : "Start", *waits != 0});
+        out.push_back({Item::kFindAll, "Find missing videos", -1, *waits ? waits : "Start", *waits != 0});
     }
     // an import's own footage, for its songs without a video: only when chosen
     const auto collections = library_.SuggestedCollections();
     for (size_t c = 0; c < collections.size(); c++) {
         const size_t count = library_.SuggestedSongs(collections[c]).size();
         out.push_back({Item::kSuggested, "Get " + std::string(collections[c]), int(c),
-                       count ? std::format("{} {}", Thousands(count), count == 1 ? "song" : "songs") : "Every song has one",
+                       count ? std::format("{} {}", Thousands(count), count == 1 ? "song" : "songs") : "All set",
                        count == 0});
     }
     // while there's no yt-dlp, a row to get it, not only Y on Find
@@ -173,7 +173,7 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
         out.push_back({Item::kGetYtDlp, "Get yt-dlp"});
     }
     out.push_back({Item::kSettings, "Video settings"});
-    out.push_back({Item::kFolder, "Open the videos folder"});
+    out.push_back({Item::kFolder, "Open videos folder"});
     out.push_back({Item::kFilter, "Show"});
     out.push_back({Item::kSort, "Sort by"});
     if (filter_ == Filter::kLowRes) {
@@ -183,27 +183,27 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
                              : "None under 720p",
                        count == 0});
     }
-    if (filter_ == Filter::kWith) out.push_back({Item::kRepick, "Check picks with the new ranking", -1, "Check"});
+    if (filter_ == Filter::kWith) out.push_back({Item::kRepick, "Re-check with updated ranking", -1, "Check"});
     if (filter_ == Filter::kWith || filter_ == Filter::kNotSynced) {
         if (const VideoLibrary::SyncAllProgress p = library_.SyncAllNow(); p.running) {
             out.push_back({Item::kSyncAll, std::format("Syncing videos: {} of {}", p.done, p.total), -1, "Stop"});
         } else {
             const size_t count = library_.UnsyncedVideos().size();
-            out.push_back({Item::kSyncAll, "Sync every video not synced", -1,
+            out.push_back({Item::kSyncAll, "Sync unsynced videos", -1,
                            count ? std::format("{} {}", Thousands(count), count == 1 ? "video" : "videos")
-                                 : "Every one's synced",
+                                 : "All synced",
                            count == 0});
         }
     }
     const auto& songs = library_.Songs();
     const auto& videos = library_.Videos();
     if (filter_ == Filter::kUnmatched) {
-        out.push_back({Item::kLetter, "Files named for no song", -1,
+        out.push_back({Item::kLetter, "Unmatched files", -1,
                        std::to_string(library_.Unmatched().size())});
         for (const int i : library_.Unmatched()) {
             out.push_back({Item::kUnmatched, rex::string::PathToUTF8(videos[size_t(i)].path.filename()), i});
         }
-        if (library_.Unmatched().empty()) out.push_back({Item::kEmpty, "Every video is named for a song band3 knows"});
+        if (library_.Unmatched().empty()) out.push_back({Item::kEmpty, "All video files match a song in your library."});
         return out;
     }
     std::string letter;
@@ -263,9 +263,9 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
     }
     close_band();
     if (songs.empty()) {
-        out.push_back({Item::kEmpty, "No songs yet: band3 lists them once the game has read them"});
+        out.push_back({Item::kEmpty, "No songs yet. Launch the game once so band3 can list your library."});
     } else if (letter.empty()) {
-        out.push_back({Item::kEmpty, "No song matches"});
+        out.push_back({Item::kEmpty, "No matching songs"});
     }
     return out;
 }
@@ -273,10 +273,10 @@ std::vector<VideosScreen::Item> VideosScreen::Items() const {
 bool VideosScreen::NeedsYtDlp() {
     const video::YtDlpState yt = video::YtDlpNow(false);
     if (yt.checking || !yt.version.empty()) return false;
-    ShowBox(Box{.title = "band3 needs yt-dlp to find videos",
-                .lines = {yt.problem.empty() ? "It isn't on this PC." : yt.problem + ".",
-                          "Get it, then set its program in Settings, Music Videos, or put it on PATH."},
-                .options = {"Get yt-dlp", "Look again", "Cancel"},
+    ShowBox(Box{.title = "yt-dlp required",
+                .lines = {yt.problem.empty() ? "yt-dlp wasn't found on this PC." : yt.problem + ".",
+                          "Install yt-dlp, then point to it in Settings > Music Videos or add it to PATH."},
+                .options = {"Get yt-dlp", "Check again", "Cancel"},
                 .cancel = 2,
                 .chosen = [](int choice) {
                     if (choice == 0) SDL_OpenURL("https://github.com/yt-dlp/yt-dlp#installation");
@@ -301,9 +301,9 @@ void VideosScreen::FindFor(int song, video::VideoJob job) {
     }
     // a song with a video asks first: the old one stays until the new one's in
     const std::string file = rex::string::PathToUTF8(library_.Videos()[size_t(s.video)].path.filename());
-    ShowBox(Box{.title = "Replace its video?",
-                .lines = {file + " stays until the new one's in."},
-                .options = {"Replace it", "Keep the old one"},
+    ShowBox(Box{.title = "Replace video?",
+                .lines = {file + " will be kept until the new video is ready."},
+                .options = {"Replace", "Keep current"},
                 .cancel = 1,
                 .chosen = [this, song, job = std::move(job)](int choice) mutable {
                     if (choice == 0) library_.Find(library_.Songs()[size_t(song)], std::move(job));
@@ -325,22 +325,22 @@ void VideosScreen::Options(int song) {
         const fs::path path = v.path;
         // not its official music video, or its sound not the song's: what the panel offers, first
         if (Flagged(s)) {
-            add("Find the official video", [this, song] {
+            add("Find official video", [this, song] {
                 if (NeedsYtDlp()) return;
                 library_.FindOfficial(library_.Songs()[size_t(song)]);
             });
-            add("Keep it", [this, song] {
+            add("Keep current", [this, song] {
                 const auto& sg = library_.Songs()[size_t(song)];
                 if (sg.video >= 0) library_.KeepVideo(library_.Videos()[size_t(sg.video)]);
             });
         }
-        add("Play it", [path] { OpenFile(path); });
-        add("Sync it again", [this, song] {
+        add("Play video", [path] { OpenFile(path); });
+        add("Sync again", [this, song] {
             const auto& sg = library_.Songs()[size_t(song)];
             if (sg.video >= 0) library_.Sync(library_.Videos()[size_t(sg.video)]);
         });
         if (v.result && v.result->found && !v.result->confident) {
-            add("Use the guess", [this, song] {
+            add("Accept guess", [this, song] {
                 const auto& sg = library_.Songs()[size_t(song)];
                 if (sg.video >= 0) {
                     library_.UseGuess(const_cast<VideoLibrary::Video&>(library_.Videos()[size_t(sg.video)]));
@@ -348,30 +348,30 @@ void VideosScreen::Options(int song) {
             });
         }
         if (!v.segments.empty()) {
-            add("Use one offset throughout", [this, song] {
+            add("Merge into one offset", [this, song] {
                 const auto& sg = library_.Songs()[size_t(song)];
                 if (sg.video >= 0) {
                     library_.MergeParts(const_cast<VideoLibrary::Video&>(library_.Videos()[size_t(sg.video)]));
                 }
             });
         }
-        add("Search for another", [this, song] { FindFor(song, SearchedByHand()); });
+        add("Search again", [this, song] { FindFor(song, SearchedByHand()); });
     } else {
         const bool no_official = status && status->end == video::FetchEnd::kNoOfficial;
         // the candidates first: they're what the panel shows
-        if (no_official && results) add("Use this one", [this, song] { ChooseResult(song); });
-        add(no_official ? "Search again" : "Search for its video",
+        if (no_official && results) add("Choose from results", [this, song] { ChooseResult(song); });
+        add(no_official ? "Search again" : "Find video",
             [this, song] { FindFor(song, SearchedByHand()); });
     }
     if (results && !(s.video < 0 && status->end == video::FetchEnd::kNoOfficial)) {
-        add("Choose a result", [this, song] { ChooseResult(song); });
+        add("Choose from results", [this, song] { ChooseResult(song); });
     }
     // its game's footage, unless it's the video it has; that one at another
     // offset than the one measured, put back to it
     if (s.suggested && s.video >= 0 && library_.Videos()[size_t(s.video)].source == s.suggested->url) {
         const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
         if (s.suggested->offset && (!v.offset || std::abs(*v.offset - *s.suggested->offset) > 0.005)) {
-            add("Use the footage's measured offset", [this, song] {
+            add("Use measured offset", [this, song] {
                 const auto& sg = library_.Songs()[size_t(song)];
                 if (sg.video >= 0 && sg.suggested && sg.suggested->offset) {
                     library_.SetOffset(const_cast<VideoLibrary::Video&>(library_.Videos()[size_t(sg.video)]),
@@ -380,7 +380,7 @@ void VideosScreen::Options(int song) {
             });
         }
     } else if (s.suggested) {
-        add("Use " + std::string(s.suggested->collection) + (s.suggested->whole ? "" : " (the medley's)"),
+        add("Use " + std::string(s.suggested->collection) + (s.suggested->whole ? "" : " (medley)"),
             [this, song] {
                 video::VideoJob job;
                 job.kind = video::VideoJob::Kind::kLink;
@@ -389,26 +389,26 @@ void VideosScreen::Options(int song) {
                 FindFor(song, std::move(job));
             });
     }
-    add("Paste a link", [this, song] {
+    add("Paste URL", [this, song] {
         typing_link_ = song;
         keyboard_.Open("");
         ShowSteamKeyboard();
     });
-    add("Choose a file", [this, song] { library_.PickFile(library_.Songs()[size_t(song)]); });
+    add("Choose file", [this, song] { library_.PickFile(library_.Songs()[size_t(song)]); });
     if (s.video >= 0) {
         const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
         if (!v.source.empty()) {
             const std::string url = v.source;
-            add("Open its page", [url] { SDL_OpenURL(url.c_str()); });
+            add("Open video page", [url] { SDL_OpenURL(url.c_str()); });
         }
-        add("Delete it", [this, song] {
+        add("Delete video", [this, song] {
             const auto& sg = library_.Songs()[size_t(song)];
             if (sg.video < 0) return;
             const std::string file = rex::string::PathToUTF8(library_.Videos()[size_t(sg.video)].path.filename());
-            ShowBox(Box{.title = "Delete its video?",
-                        .lines = {file + " and its offset go.",
-                                  "With no video for this song, finding many videos at once passes it by."},
-                        .options = {"Delete it", "Delete it, no video for this song", "Keep it"},
+            ShowBox(Box{.title = "Delete video?",
+                        .lines = {file + " and its offset will be removed.",
+                                  "Choosing \"Delete & skip in batch\" keeps batch searches from re-downloading it."},
+                        .options = {"Delete", "Delete & skip in batch", "Keep"},
                         .selected = 2,
                         .cancel = 2,
                         .chosen = [this, song](int choice) {
@@ -474,11 +474,11 @@ void VideosScreen::ChooseResult(int song) {
     options.push_back("Cancel");
     const int cancel = int(options.size()) - 1;
     std::string lead = status->end == video::FetchEnd::kNoOfficial
-                           ? "No official music video was found. The one chosen is checked against the song, "
-                             "downloaded and synced, and kept as your choice."
-                           : "The search's likeliest results. The one chosen is downloaded and synced.";
-    if (s.length_ms > 0) lead = std::format("{} by {}, {} long. ", s.title, s.artist, Length(s.length_ms / 1000.0)) + lead;
-    ShowBox(Box{.title = "Choose its video",
+                           ? "No official music video found. Your pick will be checked against the song, "
+                             "downloaded, synced, and kept."
+                           : "Top search results. Your pick will be downloaded and synced.";
+    if (s.length_ms > 0) lead = std::format("{} by {} ({}). ", s.title, s.artist, Length(s.length_ms / 1000.0)) + lead;
+    ShowBox(Box{.title = "Choose a video",
                 .lines = {std::move(lead)},
                 .options = std::move(options),
                 .details = std::move(details),
@@ -494,11 +494,11 @@ void VideosScreen::ChooseResult(int song) {
                 .picture = [this, shown](int selected) -> std::optional<BoxPicture> {
                     if (selected < 0 || selected >= int(shown.size())) return std::nullopt;
                     const Thumbnail t = thumbs_.OfResult(shown[size_t(selected)]);
-                    if (t.state == Thumbnail::State::kNone) return BoxPicture{.note = "No picture"};
+                    if (t.state == Thumbnail::State::kNone) return BoxPicture{.note = "No thumbnail"};
                     return AsPicture(t);
                 },
                 // a look at it first, in the browser
-                .secondary_label = "Open its page",
+                .secondary_label = "Open in browser",
                 .secondary = [urls](int selected) {
                     if (selected >= 0 && selected < int(urls.size())) SDL_OpenURL(urls[size_t(selected)].c_str());
                 }});
@@ -552,7 +552,7 @@ void VideosScreen::Activate(const Item& item) {
         }
         if (library_.Songs().empty()) {
             ShowBox(Box{.title = "No songs yet",
-                        .lines = {"band3 lists your songs once the game has read them: start the game once, then come back."},
+                        .lines = {"Launch the game once so band3 can list your library, then come back here."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
@@ -560,8 +560,8 @@ void VideosScreen::Activate(const Item& item) {
         if (NeedsYtDlp()) return;
         const size_t count = library_.BatchSongs().size();
         if (count == 0) {
-            ShowBox(Box{.title = "Every song has a video",
-                        .lines = {"Or a search found none, found no official one, or left one for you to review."},
+            ShowBox(Box{.title = "All songs covered",
+                        .lines = {"Every song already has a video, wasn't found, has no official video, or is waiting for review."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
@@ -569,16 +569,16 @@ void VideosScreen::Activate(const Item& item) {
         const int height = REXCVAR_GET(music_video_max_height);
         const double gb = double(count) * MegabytesAt(height) / 1000.0;
         std::vector<std::string> lines = {
-            std::format("At {}p that's about {:.1f} GB, a song at a time. It goes on while you play.", height, gb)};
+            std::format("Estimated size at {}p: ~{:.1f} GB (one song at a time, continues in the background while you play).", height, gb)};
         const auto folders = host_.folders ? host_.folders() : std::vector<fs::path>{};
         if (!folders.empty()) {
             std::error_code ec;
             const fs::space_info space = fs::space(folders.front().root_path(), ec);
-            if (!ec) lines.push_back(std::format("{:.0f} GB free there now.", double(space.available) / 1e9));
+            if (!ec) lines.push_back(std::format("{:.0f} GB free on the target drive.", double(space.available) / 1e9));
         }
         ShowBox(Box{.title = std::format("Find videos for {} songs?", Thousands(count)),
                     .lines = std::move(lines),
-                    .options = {"Find them", "Cancel"},
+                    .options = {"Start", "Cancel"},
                     .cancel = 1,
                     .chosen = [this](int choice) {
                         if (choice == 0) library_.FindBatch();
@@ -591,8 +591,8 @@ void VideosScreen::Activate(const Item& item) {
         const std::string collection(collections[size_t(item.index)]);
         const size_t count = library_.SuggestedSongs(collection).size();
         if (count == 0) {
-            ShowBox(Box{.title = "Every song has a video",
-                        .lines = {"Songs with a video keep it. To use this footage for one, choose it in the song's options."},
+            ShowBox(Box{.title = "All songs have videos",
+                        .lines = {"Existing videos aren't replaced automatically. You can switch individual songs from their options."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
@@ -600,11 +600,10 @@ void VideosScreen::Activate(const Item& item) {
         if (NeedsYtDlp()) return;
         const int height = REXCVAR_GET(music_video_max_height);
         ShowBox(Box{.title = std::format("Get {} for {} {}?", collection, Thousands(count), count == 1 ? "song" : "songs"),
-                    .lines = {"Each song's video is downloaded and synced with it, a song at a time. Songs with a "
-                              "video already keep theirs.",
-                              std::format("At {}p that's about {:.1f} GB.", height,
+                    .lines = {"Downloads and syncs each song's venue video one at a time. Existing videos are kept.",
+                              std::format("Estimated size at {}p: ~{:.1f} GB.", height,
                                           double(count) * MegabytesAt(height) / 1000.0)},
-                    .options = {"Get them", "Cancel"},
+                    .options = {"Download", "Cancel"},
                     .cancel = 1,
                     .chosen = [this, collection](int choice) {
                         if (choice == 0) library_.FetchSuggested(collection);
@@ -618,24 +617,24 @@ void VideosScreen::Activate(const Item& item) {
         }
         const size_t count = library_.UnsyncedVideos().size();
         if (count == 0) {
-            ShowBox(Box{.title = "Every video's synced",
-                        .lines = {"Or it's set by hand, or a sync wasn't sure of it: those keep what they have."},
+            ShowBox(Box{.title = "All videos synced",
+                        .lines = {"Manual offsets and \"Not sure\" videos are left as they are."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
         }
         if (library_.Syncing()) {
-            ShowBox(Box{.title = "A video's syncing",
-                        .lines = {"Once it's done, this can start."},
+            ShowBox(Box{.title = "Sync in progress",
+                        .lines = {"Wait for the current video to finish syncing first."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
         }
         ShowBox(Box{.title = std::format("Sync {} {}?", Thousands(count), count == 1 ? "video" : "videos"),
-                    .lines = {"Each video's sound is matched with its song's, a video at a time; nothing's "
-                              "downloaded. A sure match is saved, and an unsure one is left for you to check.",
-                              "A song's sound is read from its package, so the drive it's on has to be there."},
-                    .options = {"Sync them", "Cancel"},
+                    .lines = {"Matches each video's audio to its song one at a time (no downloads). Confident matches "
+                              "are saved; uncertain ones are marked \"Not sure\" for review.",
+                              "Make sure the drive holding your song packages is connected."},
+                    .options = {"Sync", "Cancel"},
                     .cancel = 1,
                     .chosen = [this](int choice) {
                         if (choice == 0) library_.SyncAll();
@@ -645,18 +644,16 @@ void VideosScreen::Activate(const Item& item) {
     case Item::kRepick: {
         std::vector<VideoLibrary::Repick> picks = library_.PicksToChange();
         if (picks.empty()) {
-            ShowBox(Box{.title = "Every pick stands",
-                        .lines = {"Ranked as band3 ranks them now, each song's search results still pick the video it "
-                                  "has."},
+            ShowBox(Box{.title = "All picks up to date",
+                        .lines = {"Every song's cached search results still pick its current video under the updated ranking."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
         }
         if (NeedsYtDlp()) return;
         std::vector<std::string> lines = {
-            "Ranked as band3 ranks them now (the artist's own uploads, and those watched most, first), these songs' "
-            "search results pick another video. Each is downloaded and takes the old one's place only if its sound "
-            "matches the song; otherwise the old one stays. No new searches."};
+            "Under the updated ranking (preferring official artist uploads and higher view counts), these songs have a "
+            "better cached match. Each replacement is downloaded and only replaces the old file if its audio matches."};
         for (size_t i = 0; i < picks.size() && i < 4; i++) {
             const VideoLibrary::Repick& p = picks[i];
             lines.push_back(std::format("{}: \"{}\" ({})", p.song->title, p.now.title, p.now.channel));
@@ -665,7 +662,7 @@ void VideosScreen::Activate(const Item& item) {
         ShowBox(Box{.title = std::format("Replace {} {}?", Thousands(picks.size()),
                                          picks.size() == 1 ? "video" : "videos"),
                     .lines = std::move(lines),
-                    .options = {"Replace them", "Cancel"},
+                    .options = {"Replace", "Cancel"},
                     .cancel = 1,
                     .chosen = [this](int choice) {
                         // read again: the list may have changed while the box was up
@@ -676,23 +673,22 @@ void VideosScreen::Activate(const Item& item) {
     case Item::kSharper: {
         const auto songs = LowResSongs();
         if (songs.empty()) {
-            ShowBox(Box{.title = "No video under 720p",
-                        .lines = {"Or its size hasn't been read yet, or it was chosen by hand: those are left alone."},
+            ShowBox(Box{.title = "No videos under 720p",
+                        .lines = {"Manually chosen videos and unread files are skipped."},
                         .options = {"OK"},
                         .cancel = 0});
             return;
         }
         if (NeedsYtDlp()) return;
         const int height = REXCVAR_GET(music_video_max_height);
-        ShowBox(Box{.title = std::format("Find sharper copies of {} {}?", Thousands(songs.size()),
+        ShowBox(Box{.title = std::format("Find sharper copies for {} {}?", Thousands(songs.size()),
                                          songs.size() == 1 ? "video" : "videos"),
-                    .lines = {std::format("Each song's video is searched for again. A copy with a taller picture (up to "
-                                          "{}p) is downloaded, and takes the old one's place only if its sound "
-                                          "matches the song. Videos chosen by hand are left alone.",
+                    .lines = {std::format("Searches for higher-resolution copies (up to {}p). Replacements only swap "
+                                          "in if their audio matches and syncs. Manually chosen videos are skipped.",
                                           height),
-                              std::format("At most about {:.1f} GB, a song at a time. It goes on while you play.",
+                              std::format("Estimated max size: ~{:.1f} GB (one song at a time, continues while you play).",
                                           double(songs.size()) * MegabytesAt(height) / 1000.0)},
-                    .options = {"Find them", "Cancel"},
+                    .options = {"Start", "Cancel"},
                     .cancel = 1,
                     .chosen = [this](int choice) {
                         if (choice == 0) library_.FindSharper(LowResSongs());
@@ -904,11 +900,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
             right = p.paused_why.empty() ? "Finding paused" : "Paused: " + p.paused_why;
             right_color = color::kWarn;
         } else if (p.waiting_for_song) {
-            right = "Waiting for the song being played";
+            right = "Waiting for song to finish";
         } else if (const VideoLibrary::SyncAllProgress s = library_.SyncAllNow(); s.running) {
             right = std::format("Syncing videos: {} of {}", s.done, s.total);
         } else if (p.checking) {
-            right = std::format("Checking videos are official: {} of {}", p.checks_done, p.checks_total);
+            right = std::format("Checking official status: {} of {}", p.checks_done, p.checks_total);
         }
         if (!right.empty()) {
             const float w = std::min(TextWidth(kCaps(text::kHelp), right), Px(420));
@@ -1113,11 +1109,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         help = {{HelpButton::kA, "Select"}, {HelpButton::kB, "Back"}};
         if (box_->secondary && !box_->secondary_label.empty()) help.push_back({HelpButton::kY, box_->secondary_label});
     } else if (current && current->kind == Item::kSong) {
-        help = {{HelpButton::kA, "Options"}, {HelpButton::kB, back}, {HelpButton::kX, "Find this video"},
+        help = {{HelpButton::kA, "Options"}, {HelpButton::kB, back}, {HelpButton::kX, "Find video"},
                 {HelpButton::kY, "Sync again"}};
     } else if (current && current->kind == Item::kFindAll) {
         const video::YtDlpState yt = video::YtDlpNow(false);
-        // A: Start, Pause or Go on, as the row says; why it waits while it does
+        // A: Start, Pause or Resume, as the row says; why it waits while it does
         help = {{HelpButton::kA, current->blocked ? std::string("Details") : current->right}, {HelpButton::kB, back},
                 {HelpButton::kY, !yt.checking && yt.version.empty() ? "Get yt-dlp" : "Update yt-dlp"}};
     } else {
@@ -1129,11 +1125,11 @@ void VideosScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over_gam
         } else if (current && (current->kind == Item::kFilter || current->kind == Item::kSort)) {
             a = "Change";
         } else if (current && current->kind == Item::kSuggested && !current->blocked) {
-            a = "Get them";
+            a = "Download";
         } else if (current && current->kind == Item::kSyncAll && !current->blocked) {
-            a = library_.SyncAllNow().running ? "Stop" : "Sync them";
+            a = library_.SyncAllNow().running ? "Stop" : "Sync";
         } else if (current && current->kind == Item::kSharper && !current->blocked) {
-            a = "Find them";
+            a = "Start";
         } else if (current && current->kind == Item::kRepick) {
             a = "Check";
         }
@@ -1178,9 +1174,9 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
     if (typing_link_) {
         const OnScreenKeyboard::Result r = DrawKeyboardPanel(
             dl, page, keyboard_,
-            KeyboardPanel{.heading = "Paste a link",
-                          .hint = "A video's page, as its address: band3 downloads it and syncs it with the song. "
-                                  "A keyboard plugged in types too; Ctrl+V pastes.",
+            KeyboardPanel{.heading = "Paste URL",
+                          .hint = "Paste or type a video URL; band3 downloads and syncs it automatically. "
+                                  "Ctrl+V pastes from your clipboard.",
                           .x = x,
                           .y = y,
                           .width = width},
@@ -1251,11 +1247,11 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
     if (!item) return;
     switch (item->kind) {
     case Item::kFindAll: {
-        heading("Find videos for every song");
+        heading("Find missing videos");
         rule();
         const video::VideoJobsProgress p = video::VideoJobsNow();
         if (p.running || p.waiting > 0) {
-            para(std::format("{} of {} songs done. Select it to pause or go on; Left stops it.", p.done, p.total), body);
+            para(std::format("{} of {} songs done. Select to pause or resume; Left cancels.", p.done, p.total), body);
             y += 8;
             if (p.total > 0) {
                 dl->AddRectFilled(page.At(x, y), page.At(x + width, y + 6), IM_COL32(255, 255, 255, 31), Px(3));
@@ -1292,36 +1288,34 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                 }
                 y += 12;
             };
-            para("Two things first:", body);
+            para("Two things needed first:", body);
             y += 10;
-            step(1, "Start the game once", songs > 0,
-                 songs > 0 ? Thousands(songs) + " songs listed."
-                           : "band3 lists your songs once the game has read them.");
-            step(2, "Get yt-dlp", !yt.version.empty(),
+            step(1, "Launch the game once", songs > 0,
+                 songs > 0 ? Thousands(songs) + " songs found."
+                           : "band3 indexes your songs once the game loads them.");
+            step(2, "Install yt-dlp", !yt.version.empty(),
                  !yt.version.empty() ? "Found: " + yt.version
-                                     : "The program that downloads the videos. The Get yt-dlp row shows how to "
-                                       "install it.");
+                                     : "Downloads music videos. Select \"Get yt-dlp\" for install instructions.");
         } else {
             const size_t count = library_.BatchSongs().size();
-            para(std::format("band3 looks up a music video for each of the {} songs without one, downloads it, and "
-                             "lines it up with the song. It keeps going while you play.",
+            para(std::format("Finds, downloads, and syncs a music video for each of the {} songs without one. "
+                             "Continues in the background while you play.",
                              Thousands(count)),
                  body);
             y += 10;
             const int height = REXCVAR_GET(music_video_max_height);
-            kv("Download size", std::format("About {:.0f} GB", double(count) * MegabytesAt(height) / 1000.0),
+            kv("Estimated size", std::format("~{:.0f} GB", double(count) * MegabytesAt(height) / 1000.0),
                color::kText);
         }
         const video::YtDlpState yt = video::YtDlpNow(false);
         // the steps above already say whether it's there
         if (!item->blocked) {
-            kv("yt-dlp", yt.checking ? "Looking..." : yt.updating ? "Updating..." : yt.version.empty() ? "Not found" : yt.version,
+            kv("yt-dlp", yt.checking ? "Checking..." : yt.updating ? "Updating..." : yt.version.empty() ? "Not found" : yt.version,
                yt.version.empty() && !yt.checking ? color::kBad : color::kText);
         }
         if (!yt.checking && !yt.version.empty() && !yt.js_runtime) {
             y += 8;
-            para("yt-dlp needs a JavaScript runtime to fetch from YouTube: install Deno or Node.js, then start "
-                 "band3 again.",
+            para("yt-dlp needs a JavaScript runtime for YouTube. Install Deno or Node.js, then restart band3.",
                  color::kWarn);
         }
         break;
@@ -1333,57 +1327,55 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         heading(item->label);
         rule();
         const size_t count = library_.SuggestedSongs(collection).size();
-        para("Each of its songs as its game played them, on the game's own stages. band3 downloads the video, syncs "
-             "it with the song and keeps it: searches leave it alone.",
+        para("Downloads and syncs original venue footage for these songs and pins them so batch searches leave "
+             "them alone.",
              body);
         y += 10;
-        para("Only the songs without a video get one. A song's options offer its own too, to replace the video it "
-             "has. A medley's parts get the medley's video, from where the part starts.",
+        para("Only songs without a video are downloaded. You can replace an existing video from the song's "
+             "options. Medley songs use the medley video starting at each part.",
              body);
         y += 10;
-        kv("Songs without a video", Thousands(count), color::kText);
+        kv("Missing videos", Thousands(count), color::kText);
         if (count > 0) {
             const int height = REXCVAR_GET(music_video_max_height);
-            kv("Download size", std::format("About {:.1f} GB", double(count) * MegabytesAt(height) / 1000.0),
+            kv("Estimated size", std::format("~{:.1f} GB", double(count) * MegabytesAt(height) / 1000.0),
                color::kText);
         }
         break;
     }
     case Item::kRepick: {
-        heading("Check picks with the new ranking");
+        heading("Re-check with updated ranking");
         rule();
-        para("band3 now ranks the artist's own uploads, and those watched far more, ahead of re-uploads and fans' "
-             "versions. This ranks each song's search results again, as kept: no new searches.",
+        para("Re-ranks each song's cached search results (preferring official artist uploads and higher view "
+             "counts) without running new searches.",
              body);
         y += 10;
-        para("Where another result comes first now, it's downloaded and takes the old video's place only if its "
-             "sound matches the song. Videos chosen by hand, or from a file, are left alone.",
+        para("If a better match ranks first, it downloads and replaces the old video only if its audio matches. "
+             "Manually chosen videos are skipped.",
              color::kMuted);
         break;
     }
     case Item::kSharper: {
         heading("Find sharper copies");
         rule();
-        para("Searches again for each video under 720p, for a copy with a taller picture: often the same video, "
-             "uploaded again in HD. A copy is downloaded only if it's sharper, and takes the old one's place only "
-             "once its sound matches the song, synced.",
+        para("Searches for higher-resolution copies of videos under 720p (often HD re-uploads). Downloads only if "
+             "sharper, and swaps in only once the audio matches and syncs.",
              body);
         y += 10;
-        para("Videos chosen by hand are left alone. Their songs' sound has to be readable, so the drive their "
-             "packages are on has to be there.",
+        para("Manually chosen videos are skipped. Keep the drive with your song packages connected.",
              color::kMuted);
         y += 10;
         kv("Under 720p", Thousands(LowResSongs().size()), color::kText);
-        kv("Up to", std::format("{}p", REXCVAR_GET(music_video_max_height)), color::kText);
+        kv("Max resolution", std::format("{}p", REXCVAR_GET(music_video_max_height)), color::kText);
         break;
     }
     case Item::kSyncAll: {
-        heading("Sync every video not synced");
+        heading("Sync unsynced videos");
         rule();
         const VideoLibrary::SyncAllProgress p = library_.SyncAllNow();
         if (p.running || p.done > 0) {
             if (p.running) {
-                para(std::format("{} of {} videos done. Select it, or Left, to stop after this one.", p.done, p.total),
+                para(std::format("{} of {} videos done. Select or press Left to stop after this one.", p.done, p.total),
                      body);
             } else {
                 para(std::format("{} of {} videos done.", p.done, p.total), body);
@@ -1395,7 +1387,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                                   color::kYellow, Px(3));
                 y += 18;
             }
-            if (p.running) kv("Now", rex::string::PathToUTF8(p.current.stem()), color::kInfo);
+            if (p.running) kv("Current", rex::string::PathToUTF8(p.current.stem()), color::kInfo);
             kv("Synced", std::to_string(p.synced), color::kGood);
             kv("Not sure", std::to_string(p.not_sure), color::kWarn);
             kv("Failed", std::to_string(p.failed), color::kBad);
@@ -1405,17 +1397,17 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             }
             if (!p.last_error.empty()) {
                 y += 8;
-                std::string why = "Last failed: " + p.last_error;
+                std::string why = "Last error: " + p.last_error;
                 if (why.size() > 200) why = why.substr(0, 197) + "...";
                 para(why, color::kBad);
             }
         } else {
-            para("Matches each video's sound with its song's, as Y does for one, a video at a time; nothing's "
-                 "downloaded. A sure match is saved; an unsure one is left as Not sure, for you to check.",
+            para("Matches each video's audio to its song one at a time (no downloads). Confident matches are saved; "
+                 "uncertain ones are marked \"Not sure\" for review.",
                  body);
             y += 10;
-            para("Videos set by hand, or already tried and not sure, keep what they have. A song's sound is read "
-                 "from its package, so the drive its package is on has to be there.",
+            para("Manual offsets and \"Not sure\" videos are skipped. Keep the drive with your song packages "
+                 "connected.",
                  color::kMuted);
             y += 10;
             kv("Not synced", Thousands(library_.UnsyncedVideos().size()), color::kText);
@@ -1425,35 +1417,33 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
     case Item::kGetYtDlp:
         heading("Get yt-dlp");
         rule();
-        para("yt-dlp is the program band3 finds and downloads music videos with. Select it for where to get it; "
-             "then set its program in Video settings, or put it on PATH.",
+        para("yt-dlp finds and downloads music videos. Select to open the install guide, then set its path in "
+             "Video settings or add it to PATH.",
              body);
         break;
     case Item::kSettings:
         heading("Video settings");
         rule();
-        para("Where videos are kept, how they fit the screen, and how big a picture to download. Opens Settings at "
-             "Music Videos.",
+        para("Configure video folders, scaling, and max download resolution. Opens Settings > Music Videos.",
              body);
         break;
     case Item::kFolder:
-        heading("Open the videos folder");
+        heading("Open videos folder");
         rule();
-        para("Opens the folder music videos are kept in. Each is named after its song's shortname, with its offset in an .ini beside it.", body);
+        para("Opens your music videos folder. Files are named by song shortname, with offsets stored in a matching .ini file.",
+             body);
         break;
     case Item::kFilter:
         heading("Show");
         rule();
-        para("Which songs the list shows. Left and right change it. Under 720p lists a video once its size has "
-             "been read, which for many videos takes a little while the first time.",
+        para("Filter which songs appear below (use Left/Right to change). \"Under 720p\" populates as video "
+             "resolutions are scanned.",
              body);
         break;
     case Item::kSort:
         heading("Sort by");
         rule();
-        para("The list by song title, or by artist (each artist's songs by title), under letter bands of what it's "
-             "sorted by. Left and right change it.",
-             body);
+        para("Sort by song title or artist (use Left/Right to change).", body);
         break;
     case Item::kEmpty: break;
     case Item::kLetter: break;
@@ -1461,9 +1451,8 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
         const VideoLibrary::Video& v = library_.Videos()[size_t(item->index)];
         heading(rex::string::PathToUTF8(v.path.filename()), false);
         rule();
-        para("No song band3 knows has the shortname " + v.stem +
-                 ". A video is named after its song's shortname, which the log gives as the song starts: rename this "
-                 "one to play it with its song.",
+        para("No song in your library has the shortname \"" + v.stem +
+                 "\". Rename the file to match a song's shortname (logged when a song starts) so band3 plays it.",
              body);
         break;
     }
@@ -1481,7 +1470,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             thumbnail(thumbs_.OfFile(v.path, v.written), {});
         } else if (const auto found = video::SongVideoStatusOf(s.shortname); found && !found->candidates.empty()) {
             // a search's likeliest, left to choose from
-            thumbnail(thumbs_.OfResult(found->candidates.front().candidate.video), "The likeliest result");
+            thumbnail(thumbs_.OfResult(found->candidates.front().candidate.video), "Top search result");
         }
         if (s.video >= 0) {
             const VideoLibrary::Video& v = library_.Videos()[size_t(s.video)];
@@ -1494,7 +1483,7 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
             kv("Sync", library_.SyncingThis(v) ? "Syncing..." : StateText(state),
                library_.SyncingThis(v) ? color::kInfo : StateColor(state));
             if (!v.segments.empty()) kv("Parts", std::to_string(v.segments.size() + 1), color::kText);
-            if (v.pinned) kv("Chosen", "By hand", color::kText);
+            if (v.pinned) kv("Chosen", "Manual", color::kText);
             if (Flagged(s)) {
                 y += 10;
                 if (v.official.not_official) {
@@ -1505,20 +1494,22 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                     if (!v.official.by.empty()) para("Uploaded by " + v.official.by, color::kMuted);
                 }
                 if (v.wrong_sound) {
-                    para("Its sound doesn't surely match the song's: it may be another recording, or a live one.",
+                    para("Audio doesn't clearly match the song -- it may be a different or live recording.",
                          color::kWarn);
                 }
-                para("Find the official video, or keep this one, in its options (A).", color::kMuted);
+                para("Open Options to find the official video or keep this one.", color::kMuted);
             }
             y += 10;
-            para(input_.Keyboard() ? "Left and right move its offset 10 ms; R syncs it again."
-                                   : "Left and right move its offset 10 ms; Y syncs it again.",
+            para(input_.Keyboard() ? "Left/Right adjusts offset by 10 ms; R syncs again."
+                                   : "Left/Right adjusts offset by 10 ms; Y syncs again.",
                  color::kMuted);
         } else {
             kv("Video", StateText(state), StateColor(state));
             y += 10;
-            para("X looks for its video: a search's likeliest results have their sound matched with the song's, "
-                 "and a sure one is taken.",
+            para(input_.Keyboard() ? "Press / to search: top results are audio-matched to the song and the best "
+                                     "confident match is saved."
+                                   : "Press X to search: top results are audio-matched to the song and the best "
+                                     "confident match is saved.",
                  body);
         }
         if (const auto status = video::SongVideoStatusOf(s.shortname)) {
@@ -1531,8 +1522,8 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                                     ? color::kWarn
                                     : color::kMuted;
                 if (status->end == video::FetchEnd::kNoOfficial) {
-                    para("No official music video was found for this song.", color::kWarn);
-                    if (status->lookup_failed) para("The check couldn't reach YouTube Music.", color::kMuted);
+                    para("No official music video found for this song.", color::kWarn);
+                    if (status->lookup_failed) para("Couldn't reach YouTube Music.", color::kMuted);
                     // the first few, each with why it isn't the official one
                     size_t shown = 0;
                     for (const video::TriedCandidate& t : status->candidates) {
@@ -1550,8 +1541,8 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                         if (!detail.empty()) para(detail, color::kMuted);
                     }
                     y += 6;
-                    para(status->candidates.empty() ? "Search again, paste a link, or choose a file, in its options (A)."
-                                                    : "Use one of these, or search again, in its options (A).",
+                    para(status->candidates.empty() ? "Open Options to search again, paste a URL, or choose a file."
+                                                    : "Open Options to pick one of these or search again.",
                          color::kMuted);
                 } else {
                     std::string what = std::string(video::FetchEndText(status->end));
@@ -1561,15 +1552,15 @@ void VideosScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* item)
                 }
                 if (status->end != video::FetchEnd::kNoOfficial && !status->candidates.empty()) {
                     y += 6;
-                    para(std::format("{} results to choose from, in its options (A).", status->candidates.size()),
+                    para(std::format("{} results available in Options.", status->candidates.size()),
                          color::kMuted);
                 }
             }
         }
         if (!s.in_package) {
             y += 10;
-            para("One of the game's own songs: its sound is read from the game's archive where it's there; "
-                 "otherwise its video syncs the first time the song plays.",
+            para("Disc song: audio is read from the game archive when available; otherwise the video syncs the "
+                 "first time you play the song.",
                  color::kMuted);
         }
         break;

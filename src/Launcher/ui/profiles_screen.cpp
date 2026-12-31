@@ -55,8 +55,8 @@ void ProfilesScreen::OpenSignIn(std::optional<int> pad) {
     target_ = pad;
     choices_.clear();
     Box box{.title = "Sign In"};
-    box.lines.push_back(pad ? "Pick the profile for " + PlayerName(*pad) + "."
-                            : "Pick a profile with the controller it's for.");
+    box.lines.push_back(pad ? "Choose a profile for " + PlayerName(*pad) + "."
+                            : "Select a profile using the controller you're signing in.");
     const profiles::Store store = host_.store ? host_.store() : profiles::Store{};
     // free ones first, then those another controller has: ones that can move,
     // then ones whose players are in the band (only in the box the game asked for)
@@ -87,7 +87,8 @@ void ProfilesScreen::OpenSignIn(std::optional<int> pad) {
         } else if (choice.playing) {
             box.details.push_back("Playing as " + PlayerName(choice.held_by));
         } else {
-            box.details.push_back("On " + PlayerName(choice.held_by) + ", who dropped out: picking it moves it here");
+            box.details.push_back("Assigned to " + PlayerName(choice.held_by) +
+                                  " (dropped out); selecting moves it here");
         }
     }
     box.options.push_back("New Profile");
@@ -106,7 +107,7 @@ void ProfilesScreen::OpenPlayers() {
     target_.reset();
     Box box{.title = "Profiles"};
     const bool locked = host_.in_song && host_.in_song();
-    if (locked) box.lines.push_back("Profiles can't change during a song.");
+    if (locked) box.lines.push_back("Profiles can't be changed during a song.");
     for (int pad = 0; pad < profiles::kPads; pad++) {
         const auto on = host_.on_pad ? host_.on_pad(pad) : std::nullopt;
         box.options.push_back(PlayerName(pad));
@@ -180,12 +181,11 @@ void ProfilesScreen::Picked(int pad, int choice) {
         }
         int for_pad = target_ ? *target_ : (pad < 0 ? KeyboardPad() : pad);
         if (!target_ && for_pad >= 0 && Signed(for_pad)) {
-            box_->lines = {PlayerName(for_pad) + " is signed in already: pick with the controller "
-                           "you're signing in."};
+            box_->lines = {PlayerName(for_pad) + " is already signed in. Use the controller you want to sign in."};
             return;
         }
         if (for_pad < 0) {
-            box_->lines = {"Every player is signed in already."};
+            box_->lines = {"All players are already signed in."};
             return;
         }
         if (choice == int(choices_.size())) {
@@ -194,14 +194,13 @@ void ProfilesScreen::Picked(int pad, int choice) {
         }
         const Choice& picked = choices_[size_t(choice)];
         if (picked.playing) {
-            box_->lines = {picked.name + " is playing as " + PlayerName(picked.held_by) + ". To use it here, " +
-                           PlayerName(picked.held_by) + " drops out first, or signs it out in the pause menu's "
-                           "Profiles."};
+            box_->lines = {picked.name + " is active on " + PlayerName(picked.held_by) +
+                           ". Drop out first, or sign them out in Pause > Profiles."};
             return;
         }
         std::string error;
         if (picked.held_by >= 0) {
-            error = host_.move ? host_.move(for_pad, picked.xuid) : "Profiles can't move here";
+            error = host_.move ? host_.move(for_pad, picked.xuid) : "Can't move profiles here";
         } else if (host_.sign_in) {
             error = host_.sign_in(for_pad, picked.xuid);
         }
@@ -262,7 +261,7 @@ void ProfilesScreen::Typed(OnScreenKeyboard::Result result) {
     if (result != OnScreenKeyboard::Result::kDone) return;
     uint64_t xuid = 0;
     const std::string name = keyboard_.Text();
-    std::string error = host_.create ? host_.create(name, &xuid) : "Profiles can't be made here";
+    std::string error = host_.create ? host_.create(name, &xuid) : "Can't create profiles here";
     if (error.empty() && host_.sign_in) error = host_.sign_in(pad_, xuid);
     if (!error.empty()) {
         // back to the profiles, the box saying why
@@ -341,7 +340,7 @@ void ProfilesScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, std::span<c
             const OnScreenKeyboard::Result r = DrawKeyboardPanel(
                 dl, page, keyboard_,
                 KeyboardPanel{.heading = "New Profile",
-                              .hint = "Up to 15 letters, digits and spaces.",
+                              .hint = "Up to 15 letters, numbers, and spaces.",
                               .x = kKeysLeft + 30,
                               .y = kKeysTop + 30,
                               .width = inner},

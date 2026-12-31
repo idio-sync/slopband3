@@ -105,9 +105,9 @@ void PauseScreen::Pick(Item item) {
                 .chosen = [this](int choice) {
                     if (choice == 0 && host_.quit) host_.quit();
                 }};
-        if (host_.in_song && host_.in_song()) box.lines.push_back("The song you're playing isn't kept.");
+        if (host_.in_song && host_.in_song()) box.lines.push_back("Progress in the current song won't be saved.");
         if (host_.unsaved_settings && host_.unsaved_settings()) {
-            box.lines.push_back("Your settings changes aren't saved.");
+            box.lines.push_back("Unsaved settings changes will be lost.");
         }
         box_ = std::move(box);
         shown_frame_ = ImGui::GetFrameCount();
