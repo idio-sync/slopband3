@@ -2,3 +2,6 @@
 *.sh text eol=lf
 # patches git apply takes byte for byte (tools/sdk/build_patched_sdk.py), whose files are LF
 *.patch text eol=lf
+# the recorded profile (cmake/profile.cmake): LF on every system, so its hash is the same,
+# and no diffs of its 360,000 lines
+*.proftext text eol=lf -diff linguist-generated

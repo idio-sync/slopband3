@@ -153,12 +153,12 @@ jobs:
       # clang 20 or later and lld, which the SDK asks for on Linux, and GCC 13's
       # C++ library, the one its release is built with (its CMake config picks
       # it over the runner's newer ones); libvulkan-dev for Vulkan's headers
-      # (src/Render/gpu_view.cpp)
+      # (src/Render/gpu_view.cpp), and llvm-20 for llvm-profdata (cmake/profile.cmake)
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-20 lld-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
+          sudo apt-get install -y ninja-build clang-20 lld-20 llvm-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
@@ -406,7 +406,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-20 lld-20 pkg-config python3-zstandard
+          sudo apt-get install -y ninja-build clang-20 lld-20 llvm-20 pkg-config python3-zstandard
 
       - name: Cache arm64 sysroot (Linux cross)
         if: runner.os == 'Linux'
