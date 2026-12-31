@@ -953,6 +953,11 @@ constexpr Setting kSettings[] = {
      .about = "Plays guitar and bass on two lanes like Rock Band Blitz: d-pad for left, A/B/X/Y "
               "for right, no strumming. Scores aren't saved. Real guitars aren't affected. "
               "Disabled online. Applies next song."},
+    {.cvar = "gamepad_blitz", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Blitz (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
+     .about = "Play every instrument by yourself, like Rock Band Blitz: LB and RB switch between "
+              "drums, bass, guitar and keys, each with its own multiplier. For one player in "
+              "Quickplay on guitar or bass. Scores aren't saved. Applies next song."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,

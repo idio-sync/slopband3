@@ -434,3 +434,34 @@ TEST_CASE("two lanes: what's held as a song resumes isn't strummed, and menus ar
         CHECK((guitar.Read(pad, TwoLanes(), true, t0 + std::chrono::milliseconds(ms)).buttons & kStrums) == 0);
     }
 }
+
+TEST_CASE("two lanes: in Blitz LB and RB change parts, once a press, and do nothing else") {
+    GamepadGuitar::Settings blitz = TwoLanes();
+    blitz.change_parts = true;
+    GamepadGuitar guitar;
+    int ms = 0;
+    const auto read = [&](uint16_t buttons, const GamepadGuitar::Settings& settings) {
+        return guitar.Read(Pad(buttons), settings, true, t0 + std::chrono::milliseconds(ms += 4)).buttons;
+    };
+    // held as the song starts, it doesn't count
+    read(xbox::kRightShoulder, blitz);
+    CHECK(guitar.TakePartSteps() == 0);
+    read(0, blitz);
+    CHECK(read(xbox::kRightShoulder, blitz) == 0);
+    CHECK(read(xbox::kRightShoulder, blitz) == 0);
+    CHECK(guitar.TakePartSteps() == 1);
+    CHECK(guitar.TakePartSteps() == 0);
+    read(xbox::kRightShoulder | xbox::kLeftShoulder, blitz);
+    CHECK(guitar.TakePartSteps() == -1);
+    // two presses between the game's looks are two parts
+    for (const uint16_t buttons : {0, +xbox::kRightShoulder, 0, +xbox::kRightShoulder}) read(buttons, blitz);
+    CHECK(guitar.TakePartSteps() == 2);
+    // a lane pressed with it still plays
+    read(0, blitz);
+    CHECK((read(xbox::kLeftShoulder | xbox::kButtonA, blitz) & xbox::kButtonX) != 0);
+    CHECK(guitar.TakePartSteps() == -1);
+    // and out of Blitz they're nothing to do with parts
+    read(0, TwoLanes());
+    read(xbox::kRightShoulder, TwoLanes());
+    CHECK(guitar.TakePartSteps() == 0);
+}

@@ -164,6 +164,7 @@ add_executable(band3_tests
     casual_timing_test.cpp
     open_tap_test.cpp
     two_lane_test.cpp
+    blitz_test.cpp
     head_to_head_tug_test.cpp
     head_to_head_gauge_test.cpp
     head_to_head_gauge_look_test.cpp
@@ -447,6 +448,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/History/score_history.cpp
     ${BAND3_ROOT}/src/Net/milo.cpp
     ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
+    ${BAND3_ROOT}/src/Hooks/blitz_model.cpp
     ${BAND3_ROOT}/src/Hooks/head_to_head_gauge.cpp
     ${BAND3_ROOT}/src/Hooks/head_to_head_gauge_look.cpp
     ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp

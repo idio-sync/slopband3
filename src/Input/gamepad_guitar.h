@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include "instruments.h"
 
 // A gamepad (or the keyboard) played as a guitar, in a song: which of its
@@ -102,6 +103,8 @@ public:
         // one, isn't a lane's. The frets, strums and auto strum above don't
         // count.
         bool two_lanes = false;
+        // And the player is playing Blitz: LB and RB change parts (TakePartSteps)
+        bool change_parts = false;
     };
 
     // The guitar `pad` plays at `now`, for each read the game makes. A button
@@ -112,6 +115,10 @@ public:
     // strummed.
     Gamepad360 Read(const Gamepad360& pad, const Settings& settings, bool playing,
                     Clock::time_point now);
+
+    // the parts to go along by since last asked, LB one left and RB one right
+    // for each press, with change_parts
+    int TakePartSteps() { return std::exchange(part_steps_, 0); }
 
 private:
     Gamepad360 ReadTwoLanes(const Gamepad360& pad, const Settings& settings, Clock::time_point now);
@@ -137,6 +144,8 @@ private:
         bool dropped = false;
     };
     std::array<Lane, 2> lanes_;
+    uint16_t shoulders_ = 0;  // LB and RB as last read, for change_parts
+    int part_steps_ = 0;
 };
 
 }

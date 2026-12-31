@@ -19,6 +19,7 @@
 #include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/guest_layout.h"
+#include "src/Hooks/blitz.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/two_lanes.h"
@@ -134,7 +135,8 @@ extern "C" void __imp__OvershellSlot__IsValidControllerType(PPCContext& ctx, uin
 // gives each player slot the instruments it takes; any instrument takes any slot
 // (in head to head, an empty slot only while the band hasn't its two players)
 extern "C" REX_FUNC(OvershellSlot__IsValidControllerType) {
-    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32)) {
+    // nor does anyone join a song played in Blitz, whose player has every part
+    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32) || band3::blitz::Playing(base)) {
         ctx.r3.u64 = 0;
         return;
     }
@@ -957,6 +959,7 @@ extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
 // MasterAudio::SetTrack(const UserGuid&, track): makes the player the stem's owner
 extern "C" REX_FUNC(MasterAudio__SetTrack) {
     if (IsClone(base, ctx.r3.u32, ctx.r5.s32)) return;
+    band3::blitz::OnStem(base, ctx.r3.u32, ctx.r4.u32, ctx.r5.s32);
     __imp__MasterAudio__SetTrack(ctx, base);
 }
 
@@ -964,6 +967,7 @@ extern "C" REX_FUNC(MasterAudio__SetTrack) {
 // reverb; a stem has one, the first player's
 extern "C" REX_FUNC(MasterAudio__SetFX_8277E928) {
     if (IsClone(base, ctx.r3.u32, ctx.r4.s32)) return;
+    band3::blitz::OnReverb(ctx.r4.s32, ctx.r6.u32 & 0xFF);
     __imp__MasterAudio__SetFX_8277E928(ctx, base);
 }
 

@@ -34,6 +34,14 @@ bool PlayerInBand(uint32_t player);
 void SetTwoLanePads(uint32_t players);
 bool TwoLanePad(uint32_t player);
 
+// The player playing Blitz this song (src/Hooks/blitz.cpp), whose LB and RB
+// change parts; -1 for nobody. Their presses, counted as they're read (left
+// -1, right 1 each) and taken by the game's thread.
+void SetBlitzPad(int player);
+bool BlitzPad(uint32_t player);
+void AddPartSteps(int steps);
+int TakePartSteps();
+
 // playing while a song is being played; menus otherwise
 midi_keys::Mode CurrentKeysMode();
 

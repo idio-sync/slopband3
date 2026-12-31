@@ -70,6 +70,7 @@
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Net/song_pick_qr.h"
+#include "Hooks/blitz_hud.h"
 #include "Hooks/head_to_head_gauge_dialog.h"
 #include "Video/visualizer.h"
 #include "Render/native_view.h"
@@ -199,6 +200,8 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::song_pick_qr::SongPickQrDialog> song_pick_qr;
   // Head to Head's gauge between the highways (head_to_head_gauge_dialog.h)
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge;
+  // Blitz's parts and multipliers, beside the highway (blitz_hud.h)
+  std::unique_ptr<band3::blitz::HudDialog> blitz_hud;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
   // hides the mouse pointer (mouse_cursor), see src/Input/mouse_cursor_dialog.h
@@ -343,6 +346,8 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   d.head_to_head_gauge = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
       nullptr, [] { return band3::ui::TextureDrawer(); },
       [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
+  d.blitz_hud = std::make_unique<band3::blitz::HudDialog>(
+      nullptr, [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
   // Escape: band3's pause menu (resume, settings, the Instrument Lab, quit)
   binds::Register("bind_pause_menu", [&d] {
     if (d.ingame_settings && !d.hidden) d.ingame_settings->TogglePause();
@@ -373,6 +378,7 @@ void InGameUI::SetHidden(bool hidden) {
   if (dialogs_->fps_counter) dialogs_->fps_counter->set_hidden(hidden);
   if (dialogs_->song_pick_qr) dialogs_->song_pick_qr->set_hidden(hidden);
   if (dialogs_->head_to_head_gauge) dialogs_->head_to_head_gauge->set_hidden(hidden);
+  if (dialogs_->blitz_hud) dialogs_->blitz_hud->set_hidden(hidden);
 }
 
 }  // namespace band3

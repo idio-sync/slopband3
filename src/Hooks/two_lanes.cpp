@@ -11,9 +11,11 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/guest_layout.h"
+#include "src/Hooks/blitz.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/open_tap_model.h"
+#include "src/Hooks/song_gems.h"
 #include "src/Hooks/two_lane_model.h"
 #include "src/Input/input_system.h"
 #include "src/Input/song_state.h"
@@ -58,6 +60,7 @@ namespace {
 
 namespace guest = band3::guest;
 namespace model = band3::two_lanes;
+using namespace band3::song_gems;
 
 constexpr uint32_t kTheBandUserMgr = 0x82E023B8;  // BandUserMgr*
 // LocalBandUser: its vbtable +4, whose +8 is where its BandUser is from there
@@ -71,22 +74,6 @@ constexpr uint32_t kTrackBass = 2;
 // whether they're on another console (bool) +28
 constexpr uint32_t kConfigSlot = 24;
 constexpr uint32_t kConfigRemote = 28;
-
-// SongData: mTrackDifficulties (vector<int>) +80, mGemDBs (a GameGemDB* per
-// track) +176; GameGemDB: vector<GameGemList*> +0, one per difficulty
-constexpr uint32_t kSongData_TrackDifficulties = 80;
-constexpr uint32_t kSongData_GemDBs = 176;
-// GameGemList: std::vector<GameGem> at +4
-constexpr uint32_t kGemList_Begin = 4;
-constexpr uint32_t kGemList_End = 8;
-// GameGem, 68 bytes
-constexpr uint32_t kGemSize = 68;
-constexpr uint32_t kGem_Ms = 0;       // float
-constexpr uint32_t kGem_Tick = 4;     // int
-constexpr uint32_t kGem_Slots = 0xC;  // a bit per lane
-constexpr uint32_t kGem_Flags = 0x10;
-constexpr uint8_t kGemNoStrum = 0x40;  // a HOPO (mForceStrum, as rb3-xenon names it)
-constexpr uint32_t kGem_Mark = 0x38;   // open_tap_model.h's
 
 // what a note was, for a track copied from a two-lane one
 struct OwnNote {
@@ -104,40 +91,6 @@ std::mutex g_mutex;
 Song g_song;
 // g_song has tracks: all the hooks below look at in any other song
 std::atomic<bool> g_active{false};
-
-// a context for calling the game from a hook: a stack below the hooked frame
-PPCContext CallContext(const PPCContext& ctx) {
-    PPCContext call{};
-    call.r1.u64 = ctx.r1.u32 - 0x400;
-    call.r13 = ctx.r13;
-    return call;
-}
-
-// a GameGemList's notes
-struct Gems {
-    uint32_t begin = 0;
-    uint32_t count = 0;
-    uint32_t At(uint32_t i) const { return begin + i * kGemSize; }
-};
-Gems GemsOf(uint8_t* base, uint32_t list) {
-    if (!list) return {};
-    const uint32_t begin = REX_LOAD_U32(list + kGemList_Begin);
-    const uint32_t end = REX_LOAD_U32(list + kGemList_End);
-    return end > begin ? Gems{begin, (end - begin) / kGemSize} : Gems{};
-}
-
-// a track's GameGemList for each difficulty
-std::vector<uint32_t> TrackLists(uint8_t* base, uint32_t song_data, int32_t track) {
-    std::vector<uint32_t> lists;
-    const uint32_t dbs = REX_LOAD_U32(song_data + kSongData_GemDBs);
-    const uint32_t count = (REX_LOAD_U32(song_data + kSongData_GemDBs + 4) - dbs) / 4;
-    if (track < 0 || static_cast<uint32_t>(track) >= count) return lists;
-    const uint32_t db = REX_LOAD_U32(dbs + track * 4);
-    if (!db) return lists;
-    const uint32_t end = REX_LOAD_U32(db + 4);
-    for (uint32_t l = REX_LOAD_U32(db); l < end; l += 4) lists.push_back(REX_LOAD_U32(l));
-    return lists;
-}
 
 // puts one difficulty's chart on two lanes; returns its notes as they were
 std::vector<OwnNote> PutOnTwoLanes(uint8_t* base, uint32_t list) {
@@ -222,6 +175,20 @@ std::vector<Part> ReadParts(const PPCContext& ctx, uint8_t* base) {
     return parts;
 }
 
+// everyone with a track in the song, singers among them (but not the game's own)
+int PlayersInSong(uint8_t* base) {
+    int players = 0;
+    const uint32_t list = guest::TrackConfigs(base);
+    if (!list) return players;
+    const uint32_t end = REX_LOAD_U32(list + guest::kTrackConfigsEnd);
+    for (uint32_t c = REX_LOAD_U32(list + guest::kTrackConfigsBegin); c < end;
+         c += guest::kTrackConfigSize) {
+        players += REX_LOAD_U32(c + guest::kTrackConfigType) < guest::kTrackNone &&
+                   static_cast<int32_t>(REX_LOAD_U32(c + kConfigSlot)) >= 0;
+    }
+    return players;
+}
+
 // tells the input which pads play two lanes: those whose track is on them
 void SetPads(const std::vector<Part>& parts) {
     uint32_t pads = 0;
@@ -245,18 +212,27 @@ namespace band3::two_lanes {
 void ForgetSong() {
     g_active.store(false, std::memory_order_relaxed);
     band3::input::SetTwoLanePads(0);
+    band3::blitz::ForgetSong();
     std::lock_guard lock(g_mutex);
     g_song = {};
 }
 
 void OnSongLoaded(PPCContext& ctx, uint8_t* base, uint32_t song_data) {
     ForgetSong();
-    if (!REXCVAR_GET(gamepad_two_lanes) || !song_data) return;
+    const bool blitz_on = band3::blitz::WantedNow(base);
+    if ((!REXCVAR_GET(gamepad_two_lanes) && !blitz_on) || !song_data) return;
     if (band3::duplicate_parts::BandOnline()) {
         REXLOG_INFO("Two lanes: off while the band is online");
         return;
     }
     const std::vector<Part> parts = ReadParts(ctx, base);
+    // Blitz is for one player with no band, so nobody who sings either
+    const bool blitz = blitz_on && parts.size() == 1 && parts[0].two_lane && PlayersInSong(base) == 1;
+    if (blitz_on && !blitz) {
+        REXLOG_INFO("Blitz: off, as it's for one player alone, on guitar or bass with a gamepad or "
+                    "the keyboard");
+        if (!REXCVAR_GET(gamepad_two_lanes)) return;
+    }
     const auto all_want = [&](auto&& of) {
         for (const Part& part : parts) {
             if (of(part) && !part.two_lane) return false;
@@ -295,6 +271,7 @@ void OnSongLoaded(PPCContext& ctx, uint8_t* base, uint32_t song_data) {
     }
     g_active.store(true, std::memory_order_relaxed);
     SetPads(parts);
+    if (blitz) band3::blitz::Begin(song_data, parts[0].track, parts[0].pad);
 }
 
 void OnTrackCloned(uint8_t* base, uint32_t song_data, uint32_t source, uint32_t clone) {
@@ -337,7 +314,11 @@ extern "C" REX_FUNC(SongData__GetRollingSlotsAtTick)
     const uint32_t song_data = ctx.r3.u32;
     const int32_t track = ctx.r4.s32;
     const int32_t tick = ctx.r5.s32;
-    __imp__SongData__GetRollingSlotsAtTick(ctx, base);
+    {
+        // in Blitz, the rolls of the part being played
+        const band3::blitz::PartRolls rolls(ctx, base);
+        __imp__SongData__GetRollingSlotsAtTick(ctx, base);
+    }
     if (!ctx.r3.u32 || !TwoLaneTrack(song_data, track)) return;
     const std::vector<uint32_t> lists = TrackLists(base, song_data, track);
     const uint32_t diffs = REX_LOAD_U32(song_data + kSongData_TrackDifficulties);

@@ -160,6 +160,13 @@ Gamepad360 GamepadGuitar::ReadTwoLanes(const Gamepad360& pad, const Settings& se
         lane.held = held;
         if (!held) lane.dropped = false;
     }
+    const auto shoulders =
+        static_cast<uint16_t>(pad.buttons & (xbox::kLeftShoulder | xbox::kRightShoulder));
+    if (playing_ && settings.change_parts) {
+        const int newly = shoulders & ~shoulders_;
+        part_steps_ += (newly & xbox::kRightShoulder ? 1 : 0) - (newly & xbox::kLeftShoulder ? 1 : 0);
+    }
+    shoulders_ = shoulders;
     playing_ = true;
     for (size_t i = 0; i < lanes_.size(); i++) {
         if (!pressed[i]) continue;
@@ -194,6 +201,7 @@ Gamepad360 GamepadGuitar::ReadTwoLanes(const Gamepad360& pad, const Settings& se
     Gamepad360 out = pad;
     out.buttons &= static_cast<uint16_t>(~(kButtons[0] | kButtons[1]));
     for (const PadButton button : kGuitarFretButtons) Release(out, button);
+    if (settings.change_parts) Release(out, PadButton::kRightBumper);
     if (stick[0]) {
         out.thumb_lx = out.thumb_ly = 0;
         Release(out, PadButton::kLeftStick);

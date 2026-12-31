@@ -746,6 +746,15 @@ REXCVAR_DEFINE_BOOL(gamepad_two_lanes, false, "Band3/Controllers",
     "players on instruments keep their five lanes. A song played with it saves no scores. Not "
     "while the band is online. Applies to songs loaded afterwards");
 
+REXCVAR_DEFINE_BOOL(gamepad_blitz, false, "Band3/Controllers",
+    "Experimental: one player alone in Quickplay, on guitar or bass with a gamepad or the "
+    "keyboard playing as a guitar, plays the song's drums, bass, guitar and keys, as in Rock "
+    "Band Blitz. LB and RB change parts, each part has a multiplier of its own, and at each "
+    "checkpoint the lowest one decides how high they can all go next. The notes are on two "
+    "lanes, as with gamepad_two_lanes, which needn't be on. Nobody can fail, there are no "
+    "solos, and the song saves no scores. Not while the band is online. Applies to songs "
+    "loaded afterwards");
+
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
     "guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero "
