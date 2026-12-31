@@ -45,6 +45,9 @@ yourself, see [Building](docs/building.md).
 - Two players on the same part in Quickplay (two guitarists, two drummers, etc.)
 - [Head to Head](docs/instruments.md#head-to-head-experimental) (experimental): Rock Band 1's Score
   Duel and Tug of War for two players on the same part
+- [Blitz](docs/instruments.md#blitz-experimental) (experimental): Rock Band Blitz-style solo mode on
+  a gamepad or keyboard; play the whole band on two lanes, switch between drums, bass, guitar, and
+  keys with LB/RB, and build each part's multiplier across checkpoints
 - Picking Harmony on a song without harmonies drops you into lead vocals instead of blocking the
   part, and keeps Harmony selected for the next song that has them
 - Adjustable hit window timing (can stop the game from shrinking windows on fast notes)
@@ -74,9 +77,8 @@ yourself, see [Building](docs/building.md).
 - Gamepads and keyboard as guitars, with remappable frets/strum or auto-strum
   ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard))
 - [Two lanes](docs/instruments.md#two-lanes-experimental) (experimental): guitar and bass on a
-  gamepad's d-pad and face buttons with no strumming, like Rock Band Blitz
-- [Blitz](docs/instruments.md#blitz-experimental) (experimental): one player on a gamepad plays the
-  whole band, switching instruments mid-song, each with its own multiplier
+  gamepad's d-pad and face buttons with no strumming (also used by
+  [Blitz](docs/instruments.md#blitz-experimental))
 - PS3, Wii, PS4, and PS5 guitars, drums, keyboards, and Pro Guitars with their USB dongles
 - Xbox One instruments (Windows)
 - Controllers natively detected as Rock Band or Guitar Hero instruments
@@ -155,7 +157,7 @@ yourself, see [Building](docs/building.md).
 |---|---|
 | [Settings, folders and songs](docs/settings.md) | launcher and pause menu, folders, profiles, DLC and custom songs, Clone Hero and YARG songs, music videos, mods, Content Import, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting, its default, and what it does |
-| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums/keyboards/guitars, mics, controller lag, Head to Head |
+| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums/keyboards/guitars, mics, controller lag, Head to Head, Blitz |
 | [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
 | [Integrations](docs/integrations.md) | Stage Kits, web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
