@@ -5,8 +5,8 @@
 # (publish_nightly.py --dispatch <commit> --ref <branch>), which only tests the
 # build; its zips are the run's artifacts.
 #
-# Untested builds (the untested job) go on the same release when they build,
-# called untested there and in their README, and never hold it back: 64-bit
+# Untested builds (the untested job) never hold the release back: each adds its
+# zip to it when it finishes, called untested there and in its README. 64-bit
 # ARM Linux, cross-compiled on the x64 runner, and 64-bit ARM Windows, on an ARM
 # runner, every run; Apple Silicon macOS only when a run asks for it (Run
 # workflow > macOS), as macOS runners' minutes count ten times.
@@ -264,7 +264,8 @@ jobs:
           if-no-files-found: ignore
 
   # Zips that compile but nobody has run yet (tools/publish_nightly.py's
-  # UNTESTED). A failure here doesn't fail the run or stop the release.
+  # UNTESTED). A failure here doesn't fail the run or stop the release, which
+  # doesn't wait for these: each puts its own zip on it.
   # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
   # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py). rexglue has no
   # win-arm64 release, so that SDK is built here, from the tag's source with
@@ -476,6 +477,17 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+      # After the zip's upload as an artifact, on purpose: when the release isn't
+      # out yet this does nothing, and the publish job, which looks for artifacts
+      # once it is, adds the zip instead
+      - name: Add to the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          py=python; [ "$RUNNER_OS" = Windows ] || py=python3
+          $py tools/publish_nightly.py --add "${{ needs.plan.outputs.commit }}" out/package/slopband3-*-${{ matrix.preset }}.zip
+
   # starts the Linux zip as far as its launcher, on a machine without the build's
   # packages, a screen, a GPU or a sound card (tools/linux_smoke.sh); its
   # pictures and logs are the run's artifacts. Not a release's gate yet.
@@ -513,12 +525,12 @@ jobs:
           path: smoke
           retention-days: 7
 
-  # waits for the untested builds, but needs only the build job's; a run on
-  # another branch than main tests the build and publishes nothing
+  # doesn't wait for the untested builds; a run on another branch than main
+  # tests the build and publishes nothing
   publish:
     name: Publish
-    needs: [plan, build, untested]
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -537,3 +549,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/publish_nightly.py --release "${{ needs.plan.outputs.commit }}" dist/*.zip
+
+      # untested zips that finished while the release was being made, too early
+      # to add themselves
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: zip-*-arm64-release
+          path: late
+          merge-multiple: true
+
+      - name: Add untested zips
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          zips=(late/*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            python3 tools/publish_nightly.py --add "${{ needs.plan.outputs.commit }}" "${zips[@]}"
+          fi
