@@ -567,9 +567,16 @@ customs and so on. It's on unless **Song source icons** (`game_origin_icons`, Se
 Gameplay, shown only with Rock Band 3 Deluxe) is off, and needs two things band3 doesn't ship:
 
 - the icons, `ui/resource/game_origins/<origin>.png`, which Rock Band 3 Deluxe has (over a
-  hundred of them). A song whose origin has no icon shows none.
+  hundred of them). A song whose origin has no icon shows none. The one icon band3 has of its
+  own is the robot for songs charted by [Autochart](https://github.com/dvar0/autochart); an
+  `autochart.png` among the icons above is shown instead.
 - a song list with a slot for them, which neither the game's nor Deluxe's has yet. RB3E's edit
   of the game's `ui/resource/list/gen/list_song_select_browser.milo_xbox` adds one; put it in
   the game data folder at that path, as a [loose file](settings.md#loose-files-mods).
+
+Autochart's songs are told by its mark or charter credit in `song.ini`, or by the author in its
+Rock Band 3 packages, and have **Autochart** as their source. A package of its that was in your
+library before band3 knew this keeps its old source until the song cache is cleared (Deluxe's
+"Clear and reboot game").
 
 If no icons show, the log says how many origins' icons it loaded each time the song list opens.

@@ -526,7 +526,13 @@ static void ImGui_ImplSDLGPU3_CreateGraphicsPipeline()
     rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     rasterizer_state.enable_depth_bias = false;
+#ifdef __ANDROID__
+    // band3 (Android): false asks for depth clamping, which a phone's GPU may
+    // not have (src/Render/gpu_device.h); ImGui draws at depth 0 either way
+    rasterizer_state.enable_depth_clip = true;
+#else
     rasterizer_state.enable_depth_clip = false;
+#endif
 
     SDL_GPUMultisampleState multisample_state = {};
     multisample_state.sample_count = v->MSAASamples;

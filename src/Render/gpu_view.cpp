@@ -3,6 +3,7 @@
 #include "src/Render/deferred_decode.h"
 #include "src/Render/frame_compose.h"
 #include "src/Render/gamma_ramp.h"
+#include "src/Render/gpu_device.h"
 #include "src/Render/guest_formats.h"
 #include "src/Render/pipeline_cache.h"
 #include "src/Render/post_model.h"
@@ -1624,8 +1625,7 @@ bool GpuRenderer::Impl::Create() {
     for (const char* driver : {"offscreen", static_cast<const char*>(nullptr)}) {
         if (device) break;
         if (!StartVideo(driver)) continue;
-        device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXBC | SDL_GPU_SHADERFORMAT_SPIRV,
-                                     false, nullptr);
+        device = CreateGpuDevice();
         if (device) break;
         REXLOG_WARN("native view gpu: no device on SDL's {} video ({})",
                     driver ? driver : "default", SDL_GetError());
@@ -4038,7 +4038,7 @@ SDL_GPUSampler* GpuRenderer::Impl::HardwareSampler(const uint32_t packed[4]) {
         float bias;
         std::memcpy(&bias, &packed[1], 4);
         si.mip_lod_bias = std::clamp(bias, -15.0f, 15.0f);
-        si.enable_anisotropy = aniso > 1;
+        si.enable_anisotropy = aniso > 1 && GpuDeviceHasAnisotropy();
         si.max_anisotropy = float(std::max<uint32_t>(aniso, 1));
         made = SDL_CreateGPUSampler(device, &si);
         if (!made) REXLOG_WARN("native view gpu: no hardware sampler ({})", SDL_GetError());

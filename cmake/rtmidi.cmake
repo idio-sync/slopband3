@@ -12,6 +12,8 @@ function(band3_setup_rtmidi target rtmidi_source)
         set_source_files_properties(${rtmidi_source} PROPERTIES COMPILE_DEFINITIONS __MACOSX_CORE__)
         target_link_libraries(${target} PRIVATE
             "-framework CoreMIDI" "-framework CoreAudio" "-framework CoreFoundation")
+    elseif(ANDROID)
+        # the stub: Android has no ALSA for apps
     else()
         find_package(ALSA)
         if(ALSA_FOUND)

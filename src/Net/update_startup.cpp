@@ -31,6 +31,7 @@
 #include "update_apply.h"
 #include "update_check.h"
 #include "update_notice.h"
+#include "src/app_folder.h"
 
 namespace band3::update {
 
@@ -109,7 +110,7 @@ std::string ReadRunningName() {
 }
 
 const std::filesystem::path& InstallFolder() {
-    static const std::filesystem::path folder = rex::platform::GetExecutableFolder();
+    static const std::filesystem::path folder = band3::AppFolder();
     return folder;
 }
 

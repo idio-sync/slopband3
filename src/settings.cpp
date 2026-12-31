@@ -1,5 +1,6 @@
 #include "settings.h"
 #include "src/Content/profiles.h"
+#include "Input/touch_default.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
 #include "Game/party_mode.h"
@@ -762,6 +763,28 @@ REXCVAR_DEFINE_BOOL(mouse_menus, true, "Band3/Controllers",
     "Use the mouse in the game's menus: pointing at a button or a list's row highlights it, "
     "left click selects (A), right click goes back (B), and the wheel moves up and down. "
     "Off during songs, where A and B are frets");
+
+REXCVAR_DEFINE_BOOL(touch_controls, band3::settings::kDefaultTouchControls, "Band3/Controllers",
+    "Play on a touch screen: in a song, tap where the notes arrive on the highway to play "
+    "them, with no strumming, and in the menus tap to select. Plays as player 1's instrument "
+    "(touch_instrument). On by default in the Android version, off elsewhere. One highway "
+    "only: with two or more players' highways on screen, use touch_layout's wide");
+
+REXCVAR_DEFINE_STRING(touch_instrument, "guitar", "Band3/Controllers",
+    "What the touch screen plays as with touch_controls: guitar, for guitar and bass; drums, "
+    "for the four pads and the kick; keys, for five-lane keys. The button at the top of the "
+    "menus changes it too. Pro parts can't be played by touch")
+    .allowed({"guitar", "drums", "keys"});
+
+REXCVAR_DEFINE_STRING(touch_layout, "highway", "Band3/Controllers",
+    "Where the lanes are touched with touch_controls: highway, on the highway itself, where "
+    "the gems cross the strike line; wide, across the bottom of the whole screen, which gives "
+    "small screens and any camera or number of highways bigger targets")
+    .allowed({"highway", "wide"});
+
+REXCVAR_DEFINE_BOOL(touch_guides, true, "Band3/Controllers",
+    "Outline the lanes' touch targets during songs with touch_controls. Off, a lane shows "
+    "only while it's touched");
 
 REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",
     "Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock "

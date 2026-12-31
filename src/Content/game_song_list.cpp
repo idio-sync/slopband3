@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "src/Content/autochart.h"
 #include "src/Net/http_request.h"
 #include "src/Net/json.h"
 
@@ -66,6 +67,8 @@ std::string OriginName(std::string_view origin) {
         {"fnfestival", "Fortnite Festival"},
         // band3's conversions of Clone Hero and YARG songs (src/Content/clonehero_songs.h)
         {"clonehero", "Clone Hero and YARG"},
+        // and of Autochart's, with its own packages (src/Content/autochart.h)
+        {autochart::kOrigin, autochart::kName},
     };
     for (const auto& [key, name] : kNames)
         if (key == origin) return std::string(name);

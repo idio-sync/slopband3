@@ -54,7 +54,12 @@ public:
     void Pulse(std::function<void(InstrumentInputs&)> change,
                std::chrono::milliseconds length = kPulseLength);
 
-    // what is held plus the pulses still running
+    // What else plays it, added to what's held at each read (the touch screen's
+    // fingers, touch_driver.cpp); empty for nothing. Called on guest threads,
+    // and must not call back into the instrument.
+    void SetSource(std::function<void(InstrumentInputs&)> source);
+
+    // what is held plus the pulses still running, and the source's
     InstrumentInputs Current();
 
 private:
@@ -71,6 +76,7 @@ private:
     std::mutex mutex_;
     InstrumentInputs held_;
     std::vector<std::pair<Clock::time_point, std::function<void(InstrumentInputs&)>>> pulses_;
+    std::function<void(InstrumentInputs&)> source_;
     std::atomic<bool> plugged_{false};
     std::atomic<InstrumentKind> kind_{InstrumentKind::kGuitar};
 };
