@@ -827,8 +827,8 @@ TEST_CASE("mic slots join without trailing blanks") {
     CHECK(JoinMicSlots(second) == ",Yeti");
 }
 
-TEST_CASE("the renderer's default is native on Windows, and an untouched one isn't saved") {
-#ifdef _WIN32
+TEST_CASE("the renderer's default is native on Windows and Android, and an untouched one isn't saved") {
+#if defined(_WIN32) || defined(__ANDROID__)
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "native");
 #else
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "emulated");

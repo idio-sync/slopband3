@@ -29,6 +29,7 @@
 #include "src/Render/present_model.h"
 #include "src/ThirdParty/imgui_backends/imgui_impl_sdlgpu3.h"
 #include "src/sdk_compat/ui_host.h"
+#include "src/Render/gpu_device.h"
 
 namespace band3::render {
 
@@ -379,7 +380,7 @@ bool PresentSdl::Create(void* window) {
   s.window = static_cast<SDL_Window*>(window);
   // SDL's video already runs (the window's); this keeps it until Shutdown
   s.video_started = SDL_InitSubSystem(SDL_INIT_VIDEO);
-  s.device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_DXBC | SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr);
+  s.device = band3::render::CreateGpuDevice();
   if (!s.device) {
     REXLOG_ERROR("gpu band3: no GPU device to draw with ({}). band3 needs Vulkan and a driver for "
                  "it; --renderer=emulated uses the emulated GPU instead",

@@ -117,6 +117,17 @@ class DtaTest(unittest.TestCase):
         self.assertIn("(solo (guitar drum))", text)
         self.assertIn('(album_name "Record")', text)
 
+    def test_autochart_origin(self):
+        def origin(**meta):
+            return field(entry(meta={**self.META, **meta}), "game_origin")
+        self.assertEqual(origin(autochart_ai_generated="true"), "autochart")
+        self.assertEqual(origin(charter="Autochart"), "autochart")
+        self.assertEqual(origin(charter="Autochart (AI-generated)"), "autochart")
+        self.assertEqual(origin(charter="Someone; Autochart"), "autochart")
+        self.assertEqual(origin(charter="Autocharter"), "clonehero")
+        # exported by Autochart, but charted by hand
+        self.assertEqual(origin(charter="Someone", autochart_export="1"), "clonehero")
+
     def test_ranks(self):
         r = dta.ranks(self.META, PARTS)
         self.assertEqual(r["drum"], 0)                                     # -1: no part

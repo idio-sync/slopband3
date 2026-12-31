@@ -45,7 +45,8 @@ from ..stfs import write_package
 # 3: vocal phrases spanning several lines (or missing) rebuilt from the rests
 # 4: generated venues, performer and crowd moods
 # 5: the drummer's animation notes, the guitarist's and bassist's hand positions
-RECIPE_VERSION = 5
+# 6: Autochart's songs have a source of their own
+RECIPE_VERSION = 6
 SCHEMA_VERSION = 1
 GAME = "clonehero"
 MANIFEST = "clonehero_manifest.json"

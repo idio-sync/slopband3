@@ -4,6 +4,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_misc.h>
 #include <mutex>
+#include <string_view>
 #include "src/sdk_compat/filesystem.h"
 
 namespace band3::launcher {
@@ -26,7 +27,14 @@ void SDLCALL OnPicked(void* userdata, const char* const* files, int) {
         if (!files) {
             pick.error = SDL_GetError();
         } else if (files[0]) {
-            pick.folder = files[0];
+            // Android's picker gives a document rather than a path, which none
+            // of band3's importers can open
+            if (std::string_view(files[0]).starts_with("content://")) {
+                pick.error = "band3 can't open files chosen here on Android. Copy them to its "
+                             "folder on the device instead (docs/android.md).";
+            } else {
+                pick.folder = files[0];
+            }
         }
     }
     delete holder;

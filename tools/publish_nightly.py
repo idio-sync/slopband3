@@ -13,8 +13,8 @@ but the newest KEEP nightly releases and their tags, so a broken build can be
 rolled back from. The release is a draft until its zips are up, so it never
 shows without them, and its date is the build's. Its notes list the commits
 since the previous nightly (--notes prints them, making nothing). --add puts
-zips on commit's release once it's out: the untested builds', which the release
-doesn't wait for. The workflow runs every
+zips on commit's release once it's out: the untested builds' and Android's, which
+the release doesn't wait for. The workflow runs every
 evening (skipping a commit --published says is out already) and from
 --dispatch, which starts it for a pushed commit. A full build there takes
 hours; one whose generated code sccache already has, much less.
@@ -45,6 +45,8 @@ WORKFLOW = "nightly.yml"
 BUILDS = ("linux-amd64-release", "win-amd64-release")
 # builds a release never waits for (--add puts them on it as they finish), and calls untested
 UNTESTED = ("linux-arm64-release", "win-arm64-release", "mac-arm64-release")
+# the same, called experimental: Android's app, which plays unlike the rest
+EXPERIMENTAL = ("android-arm64-release",)
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
 ZIP_NAME = re.compile(r"slopband3-([0-9a-f]+)(-dirty)?-(.+)\.zip")
@@ -207,8 +209,17 @@ def changes(gh, full, tag):
     return head + "\n".join(lines) + "\n\n" + link
 
 
+def experimental_note(gh, full):
+    """The notes' word on the Android app, in every release's, as it can come after it's out."""
+    return (f"**Experimental:** the `{EXPERIMENTAL[0]}` zip, also added when it's built, holds an "
+            "Android app, played by tapping the notes. Nobody has reported playing it on a phone "
+            "yet; expect problems. It needs Android 14 on a 64-bit ARM phone or tablet: "
+            f"[how to install it](https://github.com/{gh.repo}/blob/{full}/docs/android.md).")
+
+
 def notes(gh, full, tag):
-    return f"{NOTES}\n\n{UNTESTED_NOTE}\n\n{changes(gh, full, tag)}Built from {full}."
+    return (f"{NOTES}\n\n{UNTESTED_NOTE}\n\n{experimental_note(gh, full)}\n\n"
+            f"{changes(gh, full, tag)}Built from {full}.")
 
 
 def builds_of(full, zips):

@@ -1,5 +1,6 @@
 #include "heap_track.h"
 #include "src/sdk_compat/filesystem.h"
+#include "src/app_folder.h"
 #include <rex/ppc/hook.h>
 #include <rex/logging/logger.h>
 #include <rex/types.h>
@@ -429,7 +430,7 @@ std::string Dump(uint8_t* base, const char* when) {
     std::sort(sorted.begin(), sorted.end(),
               [](const auto& a, const auto& b) { return a.second->bytes > b.second->bytes; });
 
-    const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "logs";
+    const std::filesystem::path dir = band3::AppFolder() / "logs";
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     std::string name = when;

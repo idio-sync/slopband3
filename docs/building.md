@@ -129,6 +129,11 @@ what Apple's C++ library rejects without a Mac, the compile check
 libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
 <sysroot>/usr/lib/llvm-18/include/c++/v1"`).
 
+## Android (experimental)
+
+The `android-arm64-release` preset makes an APK, which the nightly has too. It needs rexglue's SDK built for Android from
+source: [Android](android.md#building).
+
 ## Build tag
 
 Each build names itself by `git describe` of the checkout (the log's `band3 build`

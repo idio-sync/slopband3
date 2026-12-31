@@ -8,6 +8,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include "src/Content/autochart.h"
 #include "src/Game/Modifiers.h"
 #include "src/Game/pc_text.h"
 #include "src/Game/overshell_pc_menu.h"
@@ -172,6 +173,8 @@ extern "C" REX_FUNC(Locale__Localize)
     // the game_origin of band3's Clone Hero and YARG conversions
     // (src/Content/clonehero_songs.h), as the Music Library names a song's source
     if (!label && std::string_view(name) == "clonehero") label = "Clone Hero and YARG";
+    // and Autochart's songs' (src/Content/autochart.h)
+    if (!label && name == band3::content::autochart::kOrigin) label = band3::content::autochart::kName.data();
     if (label) ctx.r3.u64 = GuestText(base, label);
 }
 
