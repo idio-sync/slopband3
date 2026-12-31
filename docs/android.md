@@ -73,6 +73,25 @@ the screen is, so pick that before joining the band. It always plays as player 1
 A phone's screen and Bluetooth sound both add delay, so calibrate in the game's own settings
 before judging the timing, and use the speaker or wired headphones.
 
+## Speed and picture
+
+These settings start lower than on a PC, to go easy on a phone's GPU, battery and heat. The frame
+rate cap is in Settings > Display, the rest in Settings > Graphics:
+
+| Setting | On Android | On a PC |
+|---|---|---|
+| **Render resolution** (`native_max_height`) | 720p, scaled up to the screen | the window's size |
+| **Sharper upscaling (FSR)** (`native_fsr`) | on | off |
+| **Frame rate cap** (`frame_cap`) | 60 | the display's refresh rate |
+| **Depth of field** (`native_depth_of_field`) | off | on |
+| **Motion blur** (`native_motion_blur`) | off | on |
+
+- On a fast phone with a 120 Hz screen, try the display's refresh rate: the game judges hits on its
+  own frames, so more of them time a tap more finely. If it can't keep up, 60 plays better.
+- If it can't hold 60, try a render resolution of 540p first.
+
+To see how it runs, turn on the FPS counter in Settings > Display, in its **Detailed** style.
+
 ## What's missing
 
 - Pro Guitar, Pro Keys, Pro Drums' cymbals, and vocals by touch
@@ -87,7 +106,8 @@ before judging the timing, and use the speaker or wired headphones.
 The emulated renderer is still there, but it asks more of a phone's Vulkan driver, so the native
 one is the default.
 
-If it doesn't start or something breaks, the log is in `logs` in the same folder.
+If it doesn't start or something breaks, the log is in `logs` in the same folder, with a crash
+report beside it if band3 crashed.
 
 ## Building
 
@@ -126,7 +146,9 @@ cmake --build --preset android-arm64-release
 A first build takes as long as any other: hours on four cores, nearly all of it the generated
 code. The APK is signed with a debug key. It's
 `out/build/android-arm64-release/band3_android/Release/band3_android.apk`, and
-`adb install -r` puts it on a connected phone.
+`adb install -r` puts it on a connected phone. Its libraries are stripped of their symbols; band3's
+with them stays in `symbols` in the build folder, for
+[crash reports](building.md#crash-reports).
 
 To only check that band3's own sources compile for Android, without the game or the wait, point
 `tools/compile_check` at the NDK's toolchain file and the same SDK.
