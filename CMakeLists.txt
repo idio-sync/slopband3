@@ -78,7 +78,7 @@ rexglue_setup_target(band3)
 # any -O (instruction selection, or at -O0 GlobalISel's localizer); -O0 with the
 # older selector takes seconds. Other options than the precompiled header's, so
 # without it. After rexglue_setup_target, which clears these files' options.
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|ARM64")
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/generated/band3_register.cpp
         PROPERTIES COMPILE_OPTIONS "-O0;-fno-global-isel"
         SKIP_PRECOMPILE_HEADERS ON)
