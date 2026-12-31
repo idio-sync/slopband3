@@ -888,7 +888,8 @@ extern "C" REX_FUNC(BandCharacter__DeformHead) {
 // the pelvis height and hand IK follow its legs and arms. RB3's body clips only
 // turn the limb joints (only bone_pelvis gets a position), so the lengths
 // stay. SetDeformation keeps the BandCharacter in r30 across its CaptureAfter
-// loop; it is used only if that character's list holds this CharIKScale.
+// loop (this function shares its caller's registers, band3_registers.toml); it
+// is used only if that character's list holds this CharIKScale.
 // Both factors are kept for the Poll below (mScale holds the deform's base
 // pelvis height between CaptureBefore and CaptureAfter).
 extern "C" REX_FUNC(CharIKScale__CaptureAfter) {
