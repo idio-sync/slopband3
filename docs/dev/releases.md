@@ -10,8 +10,9 @@ The repository's nightly releases are built on GitHub by `.github/workflows/nigh
 every evening at 9 pm New York time when main has moved, with Rock Band 3 Deluxe's
 published `default.xex`. It builds the Linux and Windows zips of one commit and, if both
 build, makes a release of them tagged `nightly-<date>-<commit>` and marked the latest
-(`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build
-with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
+(`releases/latest` always links the newest). The 64-bit ARM Linux and Apple Silicon macOS
+zips go on it too when they build, marked untested; it waits for them to finish, but goes out
+without one that fails. The 10 newest nightlies are kept, so a build with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
 `BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
 builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightly.py
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit

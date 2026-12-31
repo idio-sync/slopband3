@@ -75,8 +75,8 @@ PlayStation and Wii instrument dongles need a udev rule to be readable by your u
 
 ## 64-bit ARM Linux and macOS (untested)
 
-These build but haven't been run yet. The nightly makes both, the macOS one only when a
-run asks for it, and calls them untested.
+Nobody has run these yet. The nightly tries both every time, calls them untested, and
+goes out without one that doesn't build.
 
 64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
 arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
