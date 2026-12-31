@@ -84,7 +84,9 @@ Ready Wait(socket_t s, bool write, std::chrono::milliseconds wait) {
     FD_ZERO(&errors);
     FD_SET(s, &set);
     FD_SET(s, &errors);
-    timeval timeout{static_cast<long>(wait.count() / 1000), static_cast<long>((wait.count() % 1000) * 1000)};
+    // tv_usec is a long, but an int on macOS
+    timeval timeout{static_cast<long>(wait.count() / 1000),
+                    static_cast<decltype(timeval::tv_usec)>((wait.count() % 1000) * 1000)};
 #ifdef _WIN32
     const int nfds = 0;  // ignored on Windows
 #else

@@ -73,10 +73,10 @@ ninja -C out/build/linux-amd64-release
 PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
 [Instruments](instruments.md#playstation-and-wii-instruments-experimental).
 
-## 64-bit ARM Linux and macOS (untested)
+## 64-bit ARM Linux and Windows, and macOS (untested)
 
-These build but haven't been run yet. The nightly makes both, the macOS one only when a
-run asks for it, and calls them untested.
+Nobody has run these yet. The nightly tries all three every time, calls them untested, and
+goes out without one that doesn't build.
 
 64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
 arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
@@ -99,17 +99,40 @@ system's FFmpeg at run time, not band3's x86-64 one.
 The sysroot has GCC 13's C++ library, the one the SDK is built with; the SDK refuses any
 other.
 
+64-bit ARM Windows builds on an ARM Windows PC. rexglue releases no `win-arm64` SDK, and
+v0.16.1's source needs `rexglue-win-arm64.patch` to compile for it, so build the SDK first,
+from an ARM64 developer prompt with clang 22, CMake and Ninja (in Git Bash, from band3's
+folder):
+
+```
+git -c core.autocrlf=false clone --branch v0.16.1 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git ../rexglue-sdk
+git -C ../rexglue-sdk apply "$PWD/rexglue-win-arm64.patch"
+cmake -S ../rexglue-sdk --preset win-arm64 -DREXGLUE_BUILD_TESTS=OFF
+cmake --build ../rexglue-sdk/out/build/win-arm64 --config Release --target install
+```
+
+Put `../rexglue-sdk/out/install/win-arm64` at `.rexglue-sdk`, then build as on
+[Windows](#windows) with the `win-arm64-release` preset. `deps/` has no ARM FFmpeg or
+projectM, GameInput's package has no ARM library, and Content Import's Python is x86-64's, so
+this build plays only the music videos Media Foundation can and goes without the MilkDrop
+visualizer, Xbox One instruments and Content Import.
+
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
-macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
-paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
-mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+macOS 13.3, as the SDK's libraries do. The macOS code paths (`__APPLE__` in `src/`) were
+written without a Mac; CI's compile check compiles them on one, but nobody has run them.
+Off Windows band3 has mostly assumed Linux; `src/process_info.h` (the command line and executable, which
 Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
 Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
 what Apple's C++ library rejects without a Mac, the compile check
 (`tools/compile_check`) can be cross-compiled for ARM Linux against Ubuntu's
 libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
 <sysroot>/usr/lib/llvm-18/include/c++/v1"`).
+
+## Android (experimental)
+
+The `android-arm64-release` preset makes an APK, which the nightly has too. It needs rexglue's SDK built for Android from
+source: [Android](android.md#building).
 
 ## Build tag
 
@@ -157,7 +180,7 @@ regenerating `settings-reference.md` after a setting changes.
 When band3 crashes (`abort()`, `std::terminate`, or an unhandled exception or fatal signal),
 it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the executable.
 
-- The report's header names the build and binary (link time stamp, or Linux build id).
+- The report's header names the build and binary (link time stamp, or Linux and Android build id).
 - The next start tells the player where it is, and after a native renderer GPU hang suggests
   `renderer = emulated`. Its **Report** button opens the launcher on **Report a Bug**, which
   zips the run's log and crash report with the player's details taken out
@@ -186,6 +209,9 @@ python tools/symbolize.py out/build/win-amd64-release/logs/crash-20261006-142122
 python3 tools/symbolize.py --elf band3 logs/crash-20261006-142122-29936.txt
 ```
 
+- An Android report's frames are `libband3.so+0x...`. The app's library has no symbols, so pass the
+  build's own as `--elf`: `out/build/android-arm64-release/symbols/libband3.so`, or the `.so` in the
+  nightly run's `symbols-android-arm64-release` artifact. That needs `llvm-addr2line`.
 - Frames in the SDK's libraries stay unnamed: the SDK ships no symbols.
 - `BAND3_CRASH_TEST=abort`, `terminate`, `access-violation` or `stack-overflow` in the
   environment crashes band3 that way, to check the reporting.

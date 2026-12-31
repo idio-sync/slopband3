@@ -11,6 +11,7 @@
 #include "src/Content/game_version.h"
 #include "src/Content/game_overlay_paths.h"
 #include "src/config.h"
+#include "src/app_folder.h"
 
 namespace band3 {
 
@@ -51,7 +52,7 @@ std::filesystem::path GameVersionsFolder(const std::filesystem::path& user_data_
 }
 
 std::filesystem::path GameImportsFolder() {
-    return rex::platform::GetExecutableFolder() / "assets" / "imports";
+    return band3::AppFolder() / "assets" / "imports";
 }
 
 std::vector<std::filesystem::path> GameImportLayers(const std::filesystem::path& user_data_root) {

@@ -13,9 +13,11 @@
 #include <string>
 #include <toml++/toml.hpp>
 #include "src/Input/gamepad_guitar.h"
+#include "src/Hooks/frame_pacing.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/Launcher/generated_rows.h"
 #include "src/Launcher/launcher_settings.h"
+#include "src/graphics_defaults.h"
 #include "src/renderer_default.h"
 
 namespace fs = std::filesystem;
@@ -827,8 +829,28 @@ TEST_CASE("mic slots join without trailing blanks") {
     CHECK(JoinMicSlots(second) == ",Yeti");
 }
 
-TEST_CASE("the renderer's default is native on Windows, and an untouched one isn't saved") {
-#ifdef _WIN32
+TEST_CASE("a phone's graphics defaults are ones the settings take, and a PC's are as ever") {
+    using band3::settings::kPcGraphics;
+    using band3::settings::kPhoneGraphics;
+    const auto cap = band3::pacing::ParseFrameCap(kPhoneGraphics.frame_cap);
+    REQUIRE(cap);
+    CHECK(cap->mode == band3::pacing::FrameCapMode::kFixed);
+    CHECK(cap->hz == 60.0);
+    // one the launcher's Render resolution lists, with no supersampling
+    const Setting* height = FindSetting(SettingTable(), "native_max_height");
+    REQUIRE(height);
+    const std::string choice = std::to_string(kPhoneGraphics.max_height) + "|100";
+    CHECK(std::ranges::any_of(height->choices, [&](const Choice& c) { return c.value == choice; }));
+
+    CHECK(std::string_view(kPcGraphics.frame_cap) == "display");
+    CHECK(kPcGraphics.max_height == 0);
+    CHECK_FALSE(kPcGraphics.fsr);
+    CHECK(kPcGraphics.depth_of_field);
+    CHECK(kPcGraphics.motion_blur);
+}
+
+TEST_CASE("the renderer's default is native on Windows and Android, and an untouched one isn't saved") {
+#if defined(_WIN32) || defined(__ANDROID__)
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "native");
 #else
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "emulated");

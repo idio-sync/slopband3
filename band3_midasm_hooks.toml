@@ -193,3 +193,13 @@ registers = ["f0"]
 name = "FrameStepWhammyKeepHook"
 address = 0x826C1B0C
 jump_address_on_true = 0x826C1B1C
+
+# A register handed back by code that shares its caller's (band3_registers.toml):
+# src/Hooks/shared_registers.cpp
+
+# lock_fhandle, after its bl to its cleanup code: r11 is the handle table there
+[[midasm_hook]]
+name = "SharedR11Hook"
+address = 0x828375F8
+after_instruction = true
+registers = ["r13", "r11"]

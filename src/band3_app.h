@@ -80,6 +80,7 @@
 #include "Hooks/profile_xam.h"
 #include "Input/keyboard_search_driver.h"
 #include "Input/mouse_menus_driver.h"
+#include "Input/touch_driver.h"
 #include "Input/v011/band3_input_driver.h"
 #include "Render/v011/band3_gpu_driver.h"
 #include "Render/v011/resolution_scale.h"
@@ -223,6 +224,9 @@ class Band3App : public rex::app::TitleApp {
   // have applied and before its modules start, which fixes its folders: the one
   // place to resolve band3.toml's relative ones.
   rex::platform::CrashReporterOptions GetCrashOptions() override {
+#ifdef __ANDROID__
+    band3::crash_trace::UseAppFolder();
+#endif
     // --settings_reference=<file>: write it and quit, before a window, the GPU
     // or a pad is opened (package.py runs it, on CI's screenless machines too)
     // and so without the two settings the SDK's SDL drivers register later
@@ -308,6 +312,8 @@ class Band3App : public rex::app::TitleApp {
     band3::input::StartKeyboardSearch(GetUI());
     band3::binds::Start(GetUI());
     band3::input::StartMouseMenus(GetUI());
+    // a touch screen as an instrument, and as the mouse in menus
+    band3::input::touch::Start(GetUI());
     ingame_ui_ = std::make_unique<band3::InGameUI>(band3::InGameUI::Host{
         .ui = &GetUI(),
         .config_path = [] { return std::filesystem::path(REX_PATHS().config_file.Get()); },
@@ -478,6 +484,7 @@ class Band3App : public rex::app::TitleApp {
       launcher_.reset();
       ingame_ui_.reset();
     }
+    band3::input::touch::Stop();
     band3::input::StopMouseMenus();
     band3::binds::Stop();
     band3::input::StopKeyboardSearch();

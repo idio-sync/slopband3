@@ -20,7 +20,10 @@ maintainers who made this possible.
 
 1. Download the latest nightly from [Releases](https://github.com/idio-sync/slopband3/releases/latest)
    and unzip it. On Windows, install the
-   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe). The
+   Apple Silicon macOS (`mac-arm64`) and 64-bit ARM Linux and Windows (`linux-arm64`,
+   `win-arm64`) zips are experimental: nobody has run them yet, so expect problems. On a Mac, see
+   the zip's `README.txt` first.
 2. Bring your own copy of Rock Band 3 for Xbox 360: an `.iso` or a Games on Demand copy, played as
    it is with nothing to extract. No game files are included.
 3. Start band3. The launcher opens on first run and sets the game up: pick your copy, then the
@@ -29,9 +32,11 @@ maintainers who made this possible.
    download yourself. [Setting up the game](docs/settings.md#setting-up-the-game) has the details,
    including how to use a folder you've already extracted.
 
-Requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If it doesn't
-start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it yourself,
-see [Building](docs/building.md).
+The nightlies also have an experimental [Android app](docs/android.md), played by tapping the notes.
+
+On x86-64, requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If
+it doesn't start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it
+yourself, see [Building](docs/building.md).
 
 ## Features
 
@@ -53,6 +58,8 @@ see [Building](docs/building.md).
 - Open and tap notes from Clone Hero, YARG, and Guitar Hero charts on guitar and bass
   ([experimental](docs/settings.md#open-and-tap-notes-experimental), in Settings > Gameplay)
 - Rock Band 3 Deluxe support and built-in RB3Enhanced features
+- Touch controls: tap the notes on the highway, with no strumming ([experimental](docs/android.md),
+  made for the Android version, which hasn't been tried on a phone yet)
 - Mouse and keyboard in menus: point and click, and type on the song list to search
 - Forced venue, song speed, and highway speed
 - Music videos as the venue background, found, downloaded, and synced automatically
@@ -153,6 +160,7 @@ see [Building](docs/building.md).
 | [Integrations](docs/integrations.md) | Stage Kits, web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
 | [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |
+| [Android](docs/android.md) | experimental: building and installing the app, touch controls, what's missing |
 | [Building](docs/building.md) | building on Windows and Linux, tests, profiling |
 | [band3 and milo-native-engine](docs/milo-native-engine.md) | how band3 compares to the other native Rock Band 3 project |
 

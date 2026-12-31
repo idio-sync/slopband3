@@ -1,0 +1,168 @@
+Lets the SDK (v0.16.1) build for 64-bit ARM Windows, which its win-arm64 preset
+is for but nobody builds. .github/workflows/nightly.yml applies it
+(docs/building.md). Drop it once rexglue releases a win-arm64 zip.
+
+- src/base: two files read only x86-64's registers.
+- thirdparty/simde: on ARM it includes <windows.h> everywhere for a macro, and
+  defines NOMINMAX again; clang has what it needs without.
+- thirdparty/excrypt: uses an x86-64 multiply on any 64-bit Windows.
+- CMakeLists.txt: a warning only this build has isn't an error.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 09b01683..eb00986f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -314,7 +314,7 @@ endif ()
+ 
+ # Enable warnings after thirdparty
+ add_compile_options(
+-  -Wall -Wextra -Wshadow -Wshadow-field -Wshadow-field-in-constructor-modified -Werror
++  -Wall -Wextra -Wshadow -Wshadow-field -Wshadow-field-in-constructor-modified
+ )
+ 
+ add_subdirectory(src/base)
+diff --git a/src/base/crash_win.cpp b/src/base/crash_win.cpp
+index 232b87b6..fb9bc616 100644
+--- a/src/base/crash_win.cpp
++++ b/src/base/crash_win.cpp
+@@ -75,15 +75,27 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* info) {
+     return EXCEPTION_CONTINUE_SEARCH;
+   }
+   HostThreadContext context{};
++#if REX_ARCH_AMD64
+   context.rip = info->ContextRecord->Rip;
+   context.eflags = info->ContextRecord->EFlags;
+   std::memcpy(context.int_registers, &info->ContextRecord->Rax, sizeof(context.int_registers));
+   std::memcpy(context.xmm_registers, &info->ContextRecord->Xmm0, sizeof(context.xmm_registers));
++  const u64 pc = context.rip;
++#elif REX_ARCH_ARM64
++  std::memcpy(context.x, info->ContextRecord->X, sizeof(context.x));
++  context.sp = info->ContextRecord->Sp;
++  context.pc = info->ContextRecord->Pc;
++  context.pstate = info->ContextRecord->Cpsr;
++  context.fpsr = info->ContextRecord->Fpsr;
++  context.fpcr = info->ContextRecord->Fpcr;
++  std::memcpy(context.v, info->ContextRecord->V, sizeof(context.v));
++  const u64 pc = context.pc;
++#endif
+ 
+   detail::FaultReport fault;
+   fault.kind = ExceptionName(code);
+   fault.code = code;
+-  fault.pc = context.rip;
++  fault.pc = pc;
+   fault.context = &context;
+   if ((code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_IN_PAGE_ERROR) &&
+       info->ExceptionRecord->NumberParameters >= 2) {
+diff --git a/src/base/exception_handler_win.cpp b/src/base/exception_handler_win.cpp
+index 225ff0f8..b5c3d1f9 100644
+--- a/src/base/exception_handler_win.cpp
++++ b/src/base/exception_handler_win.cpp
+@@ -44,12 +44,24 @@ LONG CALLBACK ExceptionHandlerCallback(PEXCEPTION_POINTERS ex_info) {
+   }
+ 
+   HostThreadContext thread_context;
++#if REX_ARCH_AMD64
+   thread_context.rip = ex_info->ContextRecord->Rip;
+   thread_context.eflags = ex_info->ContextRecord->EFlags;
+   std::memcpy(thread_context.int_registers, &ex_info->ContextRecord->Rax,
+               sizeof(thread_context.int_registers));
+   std::memcpy(thread_context.xmm_registers, &ex_info->ContextRecord->Xmm0,
+               sizeof(thread_context.xmm_registers));
++#elif REX_ARCH_ARM64
++  static_assert(sizeof(thread_context.x) == sizeof(ex_info->ContextRecord->X));
++  static_assert(sizeof(thread_context.v) == sizeof(ex_info->ContextRecord->V));
++  std::memcpy(thread_context.x, ex_info->ContextRecord->X, sizeof(thread_context.x));
++  thread_context.sp = ex_info->ContextRecord->Sp;
++  thread_context.pc = ex_info->ContextRecord->Pc;
++  thread_context.pstate = ex_info->ContextRecord->Cpsr;
++  thread_context.fpsr = ex_info->ContextRecord->Fpsr;
++  thread_context.fpcr = ex_info->ContextRecord->Fpcr;
++  std::memcpy(thread_context.v, ex_info->ContextRecord->V, sizeof(thread_context.v));
++#endif
+ 
+   Exception ex;
+   switch (ex_info->ExceptionRecord->ExceptionCode) {
+@@ -79,6 +91,7 @@ LONG CALLBACK ExceptionHandlerCallback(PEXCEPTION_POINTERS ex_info) {
+ 
+   for (size_t i = 0; i < rex::CountOf(g_handlers) && g_handlers[i].fn; ++i) {
+     if (g_handlers[i].fn(&ex, g_handlers[i].data)) {
++#if REX_ARCH_AMD64
+       ex_info->ContextRecord->Rip = thread_context.rip;
+       ex_info->ContextRecord->EFlags = thread_context.eflags;
+       u32 modified_register_index;
+@@ -94,6 +107,26 @@ LONG CALLBACK ExceptionHandlerCallback(PEXCEPTION_POINTERS ex_info) {
+         std::memcpy(&ex_info->ContextRecord->Xmm0 + modified_register_index,
+                     &thread_context.xmm_registers[modified_register_index], sizeof(VectorRegister));
+       }
++#elif REX_ARCH_ARM64
++      ex_info->ContextRecord->Sp = thread_context.sp;
++      ex_info->ContextRecord->Pc = thread_context.pc;
++      ex_info->ContextRecord->Cpsr = static_cast<DWORD>(thread_context.pstate);
++      ex_info->ContextRecord->Fpsr = thread_context.fpsr;
++      ex_info->ContextRecord->Fpcr = thread_context.fpcr;
++      u32 modified_register_index;
++      u32 modified_x_registers_remaining = ex.GetModifiedXRegisters();
++      while (rex::bit_scan_forward(modified_x_registers_remaining, &modified_register_index)) {
++        modified_x_registers_remaining &= ~(UINT32_C(1) << modified_register_index);
++        ex_info->ContextRecord->X[modified_register_index] =
++            thread_context.x[modified_register_index];
++      }
++      u32 modified_v_registers_remaining = ex.GetModifiedVRegisters();
++      while (rex::bit_scan_forward(modified_v_registers_remaining, &modified_register_index)) {
++        modified_v_registers_remaining &= ~(UINT32_C(1) << modified_register_index);
++        std::memcpy(&ex_info->ContextRecord->V[modified_register_index],
++                    &thread_context.v[modified_register_index], sizeof(VectorRegister));
++      }
++#endif
+       return EXCEPTION_CONTINUE_EXECUTION;
+     }
+   }
+diff --git a/thirdparty/simde/simde/x86/sse.h b/thirdparty/simde/simde/x86/sse.h
+index a8855f5..6adaa53 100644
+--- a/thirdparty/simde/simde/x86/sse.h
++++ b/thirdparty/simde/simde/x86/sse.h
+@@ -33,7 +33,7 @@
+ #include "mmx.h"
+ #include "../simde-f16.h"
+ 
+-#if defined(_WIN32) && !defined(SIMDE_X86_SSE_NATIVE) && defined(_MSC_VER)
++#if defined(_WIN32) && !defined(SIMDE_X86_SSE_NATIVE) && defined(_MSC_VER) && !defined(__clang__)
+   #define NOMINMAX
+   #include <windows.h>
+ #endif
+@@ -4006,7 +4006,7 @@ simde_mm_sfence (void) {
+     #else
+       atomic_thread_fence(memory_order_seq_cst);
+     #endif
+-  #elif defined(_MSC_VER)
++  #elif defined(_MSC_VER) && !defined(__clang__)
+     MemoryBarrier();
+   #elif HEDLEY_HAS_EXTENSION(c_atomic)
+     __c11_atomic_thread_fence(__ATOMIC_SEQ_CST);
+diff --git a/thirdparty/simde/simde/x86/sse2.h b/thirdparty/simde/simde/x86/sse2.h
+index be85177..9976966 100644
+--- a/thirdparty/simde/simde/x86/sse2.h
++++ b/thirdparty/simde/simde/x86/sse2.h
+@@ -4777,7 +4777,7 @@ simde_mm_pause (void) {
+       __asm__ __volatile__("pause");
+     #endif
+   #elif defined(SIMDE_ARCH_ARM_NEON)
+-    #if defined(_MSC_VER)
++    #if defined(_MSC_VER) && !defined(__clang__)
+       __isb(_ARM64_BARRIER_SY);
+     #else
+       __asm__ __volatile__("isb\n");
+diff --git a/thirdparty/excrypt/src/fp61.hpp b/thirdparty/excrypt/src/fp61.hpp
+index 54a35df..2104820 100644
+--- a/thirdparty/excrypt/src/fp61.hpp
++++ b/thirdparty/excrypt/src/fp61.hpp
+@@ -73,7 +73,7 @@ FP61_FORCE_INLINE uint64_t Emulate64x64to128(uint64_t& r_hi, const uint64_t x, c
+   return (middle << 32) | static_cast<uint32_t>(p00);
+ }
+ 
+-#if defined(_MSC_VER) && defined(_WIN64)
++#if defined(_MSC_VER) && defined(_M_X64)
+ // Visual Studio 64-bit
+ 
+ # include <intrin.h>

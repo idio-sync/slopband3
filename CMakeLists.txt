@@ -13,8 +13,9 @@ find_package(rexglue 0.16.1 REQUIRED CONFIG)
 # Cross-compiling (cmake/toolchains/), the target SDK's rexglue can't run here:
 # codegen runs the host's, whose C++ output is the same for every target.
 # BAND3_HOST_REXGLUE names it; by default it's the host SDK in .rexglue-sdk.
-# Before rexglue_project, which sets up codegen with it.
-if(CMAKE_CROSSCOMPILING AND TARGET rex::rexglue)
+# Before rexglue_project, which sets up codegen with it. rexglue's Android
+# package brings the build machine's own (host/bin), so it needs none of this.
+if(CMAKE_CROSSCOMPILING AND NOT ANDROID AND TARGET rex::rexglue)
     if(NOT BAND3_HOST_REXGLUE)
         find_program(BAND3_HOST_REXGLUE rexglue
             PATHS "${CMAKE_CURRENT_SOURCE_DIR}/.rexglue-sdk/bin" NO_DEFAULT_PATH)
@@ -64,6 +65,9 @@ endif()
 
 if(WIN32)
     add_executable(band3 WIN32 ${BAND3_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/band3.rc)
+elseif(ANDROID)
+    # an Android app loads its program as a library (docs/android.md)
+    add_library(band3 SHARED ${BAND3_SOURCES})
 else()
     add_executable(band3 ${BAND3_SOURCES})
 endif()
@@ -74,7 +78,7 @@ rexglue_setup_target(band3)
 # any -O (instruction selection, or at -O0 GlobalISel's localizer); -O0 with the
 # older selector takes seconds. Other options than the precompiled header's, so
 # without it. After rexglue_setup_target, which clears these files' options.
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|ARM64")
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/generated/band3_register.cpp
         PROPERTIES COMPILE_OPTIONS "-O0;-fno-global-isel"
         SKIP_PRECOMPILE_HEADERS ON)
@@ -165,7 +169,11 @@ endif()
 if(UNIX AND NOT APPLE)
     # only the SDK's overrides and C++ names exported: not the guest functions
     # named as a C library's (cmake/linux_exports.map)
-    set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)
+    if(ANDROID)
+        set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_exports.map)
+    else()
+        set(BAND3_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/cmake/linux_exports.map)
+    endif()
     target_link_options(band3 PRIVATE "LINKER:--version-script=${BAND3_EXPORTS}")
     set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS ${BAND3_EXPORTS})
 endif()
@@ -217,6 +225,27 @@ endif()
 # shared with the CI compile check (tools/compile_check)
 include(cmake/band3_compile_setup.cmake)
 band3_setup_compile(band3 ${CMAKE_CURRENT_SOURCE_DIR})
+
+# the app itself: out/build/<preset>/band3_android/band3_android.apk
+if(ANDROID)
+    # after the SDK's own step, which copies its libraries beside band3's: the
+    # app packs those copies. It takes SDL's and the C++ library from where they
+    # were built, so theirs are listed after, which replaces them
+    set(band3_libcxx "${CMAKE_SYSROOT}/usr/lib/${CMAKE_LIBRARY_ARCHITECTURE}/libc++_shared.so")
+    add_custom_command(TARGET band3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DSTRIP=${CMAKE_STRIP}" "-DLIB_DIR=$<TARGET_FILE_DIR:band3>"
+            "-DBAND3=$<TARGET_FILE:band3>" "-DSYMBOLS=${CMAKE_CURRENT_BINARY_DIR}/symbols/libband3.so"
+            "-DEXTRA=${band3_libcxx}" -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_strip.cmake
+        VERBATIM)
+    set_property(TARGET band3 APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/android_strip.cmake)
+    set_property(TARGET band3 APPEND PROPERTY REXGLUE_RUNTIME_FILES
+        "$<TARGET_FILE_DIR:band3>/libc++_shared.so")
+    rexglue_add_android_apk(band3_android
+        TARGET band3
+        PACKAGE io.github.idio_sync.slopband3
+        LABEL "slopband3")
+endif()
 
 # tests of band3 code that needs the SDK (tests/sdk), built only on request
 set(BAND3_ROOT ${CMAKE_CURRENT_SOURCE_DIR})

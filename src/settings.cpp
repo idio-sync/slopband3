@@ -1,5 +1,7 @@
 #include "settings.h"
 #include "src/Content/profiles.h"
+#include "Input/touch_default.h"
+#include "graphics_defaults.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
 #include "Game/party_mode.h"
@@ -361,7 +363,8 @@ REXCVAR_DEFINE_INT32(background_fps, 0, "Band3/Graphics",
     .range(0, 240);
 
 // src/Hooks/frame_pacing.h says what the cap does in place of the vblank
-REXCVAR_DEFINE_STRING(frame_cap, "display", "Band3/Graphics",
+// graphics_defaults.h has its default, and those of four of the native renderer's below
+REXCVAR_DEFINE_STRING(frame_cap, band3::settings::kDefaultGraphics.frame_cap, "Band3/Graphics",
     "What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, "
     "not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, "
     "at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their "
@@ -399,14 +402,14 @@ REXCVAR_DEFINE_STRING(mouse_cursor, "show", "Band3/Graphics",
 
 // Band3/Graphics/Native: the native renderer, with renderer native or both
 
-REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",
+REXCVAR_DEFINE_INT32(native_max_height, band3::settings::kDefaultGraphics.max_height, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): the most lines it draws: a window taller "
     "than this has its picture drawn this tall and scaled up to fill it, for 4K on a GPU "
     "that can't draw it at full size. 0 = the window's size")
     .range(0, 4320);
 
 // read by src/Render/native_view.cpp (RasterOptions::upscale_width) and gpu_view.cpp's FSR passes
-REXCVAR_DEFINE_BOOL(native_fsr, false, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_fsr, band3::settings::kDefaultGraphics.fsr, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): scale a picture native_max_height capped up to the "
     "window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then sharpening) "
     "rather than a plain bilinear stretch: sharper edges and text at the same drawing size, "
@@ -515,12 +518,12 @@ REXCVAR_DEFINE_BOOL(native_bloom, true, "Band3/Graphics/Native",
     "(the glow around bright lights) and glare. Off leaves them out and keeps depth of field "
     "and motion blur. Applies from the next frame");
 
-REXCVAR_DEFINE_BOOL(native_depth_of_field, true, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_depth_of_field, band3::settings::kDefaultGraphics.depth_of_field, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_post_effects: the camera's depth "
     "of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion "
     "blur. Applies from the next frame");
 
-REXCVAR_DEFINE_BOOL(native_motion_blur, true, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_motion_blur, band3::settings::kDefaultGraphics.motion_blur, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_post_effects: the camera's motion "
     "blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth "
     "of field. The venues' own trails stay. Applies from the next frame");
@@ -779,6 +782,28 @@ REXCVAR_DEFINE_BOOL(mouse_menus, true, "Band3/Controllers",
     "Use the mouse in the game's menus: pointing at a button or a list's row highlights it, "
     "left click selects (A), right click goes back (B), and the wheel moves up and down. "
     "Off during songs, where A and B are frets");
+
+REXCVAR_DEFINE_BOOL(touch_controls, band3::settings::kDefaultTouchControls, "Band3/Controllers",
+    "Play on a touch screen: in a song, tap where the notes arrive on the highway to play "
+    "them, with no strumming, and in the menus tap to select. Plays as player 1's instrument "
+    "(touch_instrument). On by default in the Android version, off elsewhere. One highway "
+    "only: with two or more players' highways on screen, use touch_layout's wide");
+
+REXCVAR_DEFINE_STRING(touch_instrument, "guitar", "Band3/Controllers",
+    "What the touch screen plays as with touch_controls: guitar, for guitar and bass; drums, "
+    "for the four pads and the kick; keys, for five-lane keys. The button at the top of the "
+    "menus changes it too. Pro parts can't be played by touch")
+    .allowed({"guitar", "drums", "keys"});
+
+REXCVAR_DEFINE_STRING(touch_layout, "highway", "Band3/Controllers",
+    "Where the lanes are touched with touch_controls: highway, on the highway itself, where "
+    "the gems cross the strike line; wide, across the bottom of the whole screen, which gives "
+    "small screens and any camera or number of highways bigger targets")
+    .allowed({"highway", "wide"});
+
+REXCVAR_DEFINE_BOOL(touch_guides, true, "Band3/Controllers",
+    "Outline the lanes' touch targets during songs with touch_controls. Off, a lane shows "
+    "only while it's touched");
 
 REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",
     "Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock "

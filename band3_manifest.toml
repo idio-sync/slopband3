@@ -9,6 +9,7 @@ includes = [
   "band3_functions.toml",
   "band3_rb3dx.toml",
   "band3_midasm_hooks.toml",
+  "band3_registers.toml",
 ]
 
 longjmp_address = 0x82BBB620
@@ -18,4 +19,6 @@ ctr_as_local = true
 xer_as_local = true
 reserved_as_local = true
 cr_as_local = true
+non_argument_as_local = true
+non_volatile_as_local = true
 

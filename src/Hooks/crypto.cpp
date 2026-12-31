@@ -60,7 +60,8 @@ extern "C" REX_FUNC(XeKeysSetKey)
 
     ctx.r3.u64 = 0;
 }
-extern "C" __attribute__((alias("XeKeysSetKey"))) void __imp__XeKeysSetKey(PPCContext& ctx, uint8_t* base);
+// under the SDK export's name too; not an alias, which macOS's object files don't have
+extern "C" REX_FUNC(__imp__XeKeysSetKey) { XeKeysSetKey(ctx, base); }
 
 // XeKeysAesCbc(uint32_t key_index, void* inp, uint32_t inp_size, void* out, void* feed, uint32_t encrypt)
 extern "C" REX_FUNC(XeKeysAesCbc)
@@ -91,4 +92,4 @@ extern "C" REX_FUNC(XeKeysAesCbc)
 
     ctx.r3.u64 = 0;
 }
-extern "C" __attribute__((alias("XeKeysAesCbc"))) void __imp__XeKeysAesCbc(PPCContext& ctx, uint8_t* base);
+extern "C" REX_FUNC(__imp__XeKeysAesCbc) { XeKeysAesCbc(ctx, base); }

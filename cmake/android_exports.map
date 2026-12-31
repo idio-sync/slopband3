@@ -1,0 +1,11 @@
+/* What libband3.so, the Android app's program, exports: what the Linux
+   executable does (linux_exports.map says why), and the function ReXActivity
+   starts the program with. */
+{
+  global:
+    SDL_main;
+    __imp__*;
+    _Z*;
+  local:
+    *;
+};

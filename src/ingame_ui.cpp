@@ -57,6 +57,8 @@
 #include "Input/instrument_lab.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/mouse_cursor_dialog.h"
+#include "Input/touch_driver.h"
+#include "Input/touch_overlay.h"
 #include "Launcher/binds.h"
 #include "Launcher/ingame_settings_dialog.h"
 #include "Launcher/launcher_cvars.h"
@@ -206,6 +208,8 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
   // hides the mouse pointer (mouse_cursor), see src/Input/mouse_cursor_dialog.h
   std::unique_ptr<band3::input::MouseCursorDialog> mouse_cursor;
+  // the touch screen's lanes and buttons (touch_controls)
+  std::unique_ptr<band3::input::TouchOverlayDialog> touch_overlay;
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
   std::unique_ptr<band3::render::NativeViewDialog> native_view;
   bool hidden = false;
@@ -273,6 +277,7 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
       });
   // hidden: the launcher is up
   d.mouse_cursor = std::make_unique<band3::input::MouseCursorDialog>([&d] { return d.hidden; });
+  d.touch_overlay = std::make_unique<band3::input::TouchOverlayDialog>();
   d.ingame_settings = std::make_unique<band3::launcher::InGameSettingsDialog>(
       nullptr,
       band3::launcher::InGameHost{
@@ -379,6 +384,7 @@ void InGameUI::SetHidden(bool hidden) {
   if (dialogs_->song_pick_qr) dialogs_->song_pick_qr->set_hidden(hidden);
   if (dialogs_->head_to_head_gauge) dialogs_->head_to_head_gauge->set_hidden(hidden);
   if (dialogs_->blitz_hud) dialogs_->blitz_hud->set_hidden(hidden);
+  band3::input::touch::SetHidden(hidden);
 }
 
 }  // namespace band3

@@ -278,6 +278,15 @@ Behind Audio's **Song mix**. Adjust volume levels for each part of a song's reco
 | `keyboard_search`<br>Type to search | `true` | `true`, `false` | Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock Band 3 Deluxe with keyboard search. There the keys that type stop pressing their controller buttons, and while the search is typed in, the arrows, Enter and Backspace edit it. Off during songs |
 | `menu_shortcut`<br>Pause menu stick shortcut | `true` | `true`, `false` | Open menus from a controller: hold both stick clicks for a second for this settings menu, or both stick clicks and the left bumper for the Instrument Lab |
 
+### Touch screen
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `touch_controls`<br>Touch controls | `false` | `true`, `false` | Play on a touch screen: in a song, tap where the notes arrive on the highway to play them, with no strumming, and in the menus tap to select. Plays as player 1's instrument (touch_instrument). On by default in the Android version, off elsewhere. One highway only: with two or more players' highways on screen, use touch_layout's wide |
+| `touch_instrument`<br>Touch instrument | `guitar` | `guitar` Guitar / Bass, `drums` Drums, `keys` Keys | What the touch screen plays as with touch_controls: guitar, for guitar and bass; drums, for the four pads and the kick; keys, for five-lane keys. The button at the top of the menus changes it too. Pro parts can't be played by touch |
+| `touch_layout`<br>Touch lanes | `highway` | `highway` On the highway, `wide` Across the screen | Where the lanes are touched with touch_controls: highway, on the highway itself, where the gems cross the strike line; wide, across the bottom of the whole screen, which gives small screens and any camera or number of highways bigger targets |
+| `touch_guides`<br>Show lane outlines | `true` | `true`, `false` | Outline the lanes' touch targets during songs with touch_controls. Off, a lane shows only while it's touched |
+
 ### Gamepad as a guitar
 
 | Setting | Default | Takes | What it does |

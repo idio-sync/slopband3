@@ -138,6 +138,11 @@ constexpr Choice kPictureShapes[] = {
     {"true|*", "Fill"}, {"false|true", "Keep 16:9"}, {"false|false", "Stretch"}};
 
 // src/Input/mouse_cursor.h's
+// touch_instrument's and touch_layout's (src/Input/touch_play.h)
+constexpr Choice kTouchInstruments[] = {
+    {"guitar", "Guitar / Bass"}, {"drums", "Drums"}, {"keys", "Keys"}};
+constexpr Choice kTouchLayouts[] = {{"highway", "On the highway"}, {"wide", "Across the screen"}};
+
 constexpr Choice kMouseCursors[] = {
     {"show", "Show"}, {"idle", "Hide when still"}, {"hide", "Always hide"}};
 
@@ -343,6 +348,7 @@ constexpr Choice kHttpAddresses[] = {
     {"127.0.0.1", "This PC only"},
 };
 
+constexpr Condition kWithTouch{"touch_controls", "true"};
 constexpr Condition kWithMidiDrums{"midi_drums", "true"};
 constexpr Condition kWithCasualTiming{"casual_timing", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
@@ -939,6 +945,22 @@ constexpr Setting kSettings[] = {
      .label = "Pause menu stick shortcut", .widget = kCheckbox,
      .about = "Hold both stick clicks for a second to open the pause menu (or both stick clicks "
               "+ LB for Instrument Lab)."},
+    {.cvar = "touch_controls", .category = kControllers, .section = "Touch screen",
+     .label = "Touch controls", .widget = kCheckbox,
+     .about = "Tap notes where they reach the bottom of the highway to play them, without "
+              "strumming. In menus, tap to select. Plays as player 1."},
+    {.cvar = "touch_instrument", .category = kControllers, .section = "Touch screen",
+     .label = "Touch instrument", .widget = kCombo, .choices = kTouchInstruments,
+     .shown_when = kWithTouch,
+     .about = "Pro parts can't be played by touch."},
+    {.cvar = "touch_layout", .category = kControllers, .section = "Touch screen",
+     .label = "Touch lanes", .widget = kCombo, .choices = kTouchLayouts,
+     .shown_when = kWithTouch,
+     .about = "Tap on the highway itself, or on bigger lanes across the bottom of the screen. "
+              "Use the bigger ones with two or more highways."},
+    {.cvar = "touch_guides", .category = kControllers, .section = "Touch screen",
+     .label = "Show lane outlines", .widget = kCheckbox, .shown_when = kWithTouch,
+     .about = "When off, a lane shows only while it's touched."},
     {.cvar = "gamepad_auto_strum", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum", .widget = kCheckbox, .shown_when = kAsGuitar,
      .about = "Strums automatically whenever you press a fret on a gamepad or keyboard. "

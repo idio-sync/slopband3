@@ -101,16 +101,22 @@ It applies from the next song.
 - **Streaks pay.** 30 notes in a row, on any parts, earn bonus points, and so does every 10 after
   that, more each time until you miss.
 
-A panel between the crowd meter and the highway shows each part's multiplier, how close it is to the next, the limit
-now and after the next checkpoint, and your streak. Parts in orange are the ones holding the limit
-back. Overdrive works as usual, with the phrases of the part you picked. Star scores are raised to
-suit the higher multipliers. You can't fail, there are no solos, and nobody can join until the song
-is over. Changing difficulty from the pause menu starts the score over, as always, on the part you
-picked. A restart keeps the part you were on.
+A panel between the crowd meter and the highway shows each part's multiplier, how close it is to the
+next, the limit now and after the next checkpoint, and your streak. Parts in orange are the ones
+holding the limit back. Overdrive works as usual, with the phrases of the part you picked. Star
+scores are raised to suit the higher multipliers. You can't fail, there are no solos, and nobody can
+join until the song is over. Changing difficulty from the pause menu starts the score over, as
+always, on the part you picked. A restart keeps the part you were on.
 
 **Saves no scores**, the same as two lanes. **Not in it:** vocals, the pro instruments, Rock Band
 Blitz's coins and power-ups, and online play. With more than one player, or on another instrument,
 songs play as if the setting were off.
+
+## Playing on a touch screen
+
+With `touch_controls` on (**Touch controls** in Settings > Controllers), tap notes where they reach
+the bottom of the highway to play guitar, bass, drums or five-lane keys as player 1. It's made for
+the Android version and works on a PC's touch screen too: [Touch controls](android.md#touch-controls).
 
 ## Instrument Lab
 
