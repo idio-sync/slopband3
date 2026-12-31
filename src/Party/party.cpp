@@ -18,6 +18,7 @@
 #include <vector>
 #include "party_api.h"
 #include "party_input.h"
+#include "party_relay.h"
 #include "queue_preview.h"
 #include "src/Audio/master_volume.h"
 #include "src/Game/Script.h"
@@ -31,6 +32,7 @@
 #include "src/Net/http_server.h"
 #include "src/Net/local_address.h"
 #include "src/Net/song_pick_qr_model.h"
+#include "src/Net/web_client.h"
 #include "src/Test/game_state.h"
 #include "src/notices.h"
 #include "src/settings.h"
@@ -49,6 +51,7 @@ constexpr auto kSaveEvery = std::chrono::seconds(1);
 // how often the game's songs are checked for new ones, never during a song
 constexpr auto kSongsEvery = std::chrono::seconds(30);
 constexpr auto kSongsRetry = std::chrono::seconds(3);
+constexpr auto kOnlineEvery = std::chrono::milliseconds(250);
 constexpr auto kUrlEvery = std::chrono::seconds(5);
 // a frame reads this many songs' details
 constexpr size_t kSongsChunk = 50;
@@ -56,6 +59,19 @@ constexpr size_t kSongsChunk = 50;
 constexpr auto kSameParty = std::chrono::hours(12);
 
 int64_t UnixNow() { return static_cast<int64_t>(std::time(nullptr)); }
+
+fs::path& ConfigPath() {
+    static auto* path = new fs::path;
+    return *path;
+}
+
+// a setting changed from here, kept in band3.toml
+void Keep(const char* name, launcher::ConfigValue value) {
+    if (ConfigPath().empty()) return;
+    const launcher::ConfigEdit edits[] = {{name, std::move(value)}};
+    const auto saved = launcher::SaveConfigFile(ConfigPath(), edits);
+    if (!saved.ok) REXLOG_WARN("Party queue: couldn't save {}: {}", name, saved.error);
+}
 
 class GameControl final : public Party::Control {
 public:
@@ -80,6 +96,11 @@ public:
             for (int shift = 0; shift < 32; shift += 4) out += kHex[(bits >> shift) & 15];
         }
         return out;
+    }
+    void SetOnline(bool on) override {
+        if (REXCVAR_GET(party_online) == on) return;
+        rex::cvar::SetFlagByName("party_online", on ? "true" : "false");
+        Keep("party_online", on);
     }
     void Announce(const std::string& title, const std::string& line, const std::string& detail) override {
         notices::Notice notice;
@@ -169,6 +190,9 @@ private:
     std::optional<Clock::time_point> cleared_;
 };
 
+struct Runtime;
+Relay::Ports RelayPorts(Runtime& rt);
+
 // never destroyed: closing the window ends the process with the thread and
 // requests still running
 struct Runtime {
@@ -176,15 +200,16 @@ struct Runtime {
     GameControl control;
     Party party{control};
     PilotGame pilot{party};
+    Relay relay{RelayPorts(*this)};
 
-    fs::path config_path;
     std::thread thread;
     std::mutex wake_mutex;
     std::condition_variable wake;
     bool stopping = false;
 
     std::mutex url_mutex;
-    std::string url;
+    std::string url;        // here
+    std::string guest_url;  // or online, while it's there
     std::string wifi, password;  // band3's own network, while phones can join it
 
     std::mutex screen_mutex;
@@ -194,6 +219,31 @@ struct Runtime {
         screen = std::move(info);
     }
 };
+
+Relay::Ports RelayPorts(Runtime& rt) {
+    return {
+        .send = [](const std::string& url, const Relay::Request& r) {
+            web::Reply reply = web::Send({.method = "POST", .url = url, .headers = r.headers, .body = r.body,
+                                          .timeout_ms = r.timeout_ms});
+            return Relay::Answer{reply.status, std::move(reply.body), std::move(reply.error)};
+        },
+        .config = [] {
+            std::string server = REXCVAR_GET(party_online_server);
+            while (server.ends_with('/')) server.pop_back();
+            return Relay::Config{On() && REXCVAR_GET(party_online), std::move(server), REXCVAR_GET(party_online_token)};
+        },
+        .state = [&rt] {
+            std::lock_guard lock(rt.mutex);
+            return rt.party.Online();
+        },
+        .guests = [&rt] {
+            std::lock_guard lock(rt.mutex);
+            return rt.party.OnlineGuests();
+        },
+        .songs = [] { return SongsJson(); },
+        .call = [](const std::string& body, const std::string& device) { return Api(body, device, true); },
+    };
+}
 
 Runtime& Rt() {
     static auto* runtime = new Runtime;
@@ -239,18 +289,14 @@ bool Write(const std::string& text) {
 
 // party_host_pin, made and saved the first time: six digits, for a phone's
 // number pad
-std::string HostPin(Runtime& rt) {
+std::string HostPin() {
     std::string pin = REXCVAR_GET(party_host_pin);
     if (!pin.empty()) return pin;
     std::random_device random;
     std::uniform_int_distribution<int> digit(0, 9);
     for (int i = 0; i < 6; i++) pin += static_cast<char>('0' + digit(random));
     rex::cvar::SetFlagByName("party_host_pin", pin);
-    if (!rt.config_path.empty()) {
-        const launcher::ConfigEdit edits[] = {{"party_host_pin", launcher::ConfigValue(pin)}};
-        const auto saved = launcher::SaveConfigFile(rt.config_path, edits);
-        if (!saved.ok) REXLOG_WARN("Party queue: couldn't save the host PIN: {}", saved.error);
-    }
+    Keep("party_host_pin", pin);
     REXLOG_INFO("Party queue: made a host PIN: it's in Settings > Game > Party");
     return pin;
 }
@@ -350,8 +396,62 @@ void SongsThread(Runtime& rt) {
     }
 }
 
+// The guests' page online. A request there can wait for half a minute, which
+// closing the game doesn't: these are never joined, and what they use is never
+// destroyed.
+void StartRelay(Runtime& rt) {
+    static bool started = false;
+    if (std::exchange(started, true)) return;
+    std::thread([&rt] {
+        while (true) std::this_thread::sleep_for(std::max(rt.relay.Calls(), std::chrono::milliseconds(10)));
+    }).detach();
+    std::thread([&rt] {
+        while (true) {
+            rt.relay.States(Relay::Clock::now());
+            std::this_thread::sleep_for(kOnlineEvery);
+        }
+    }).detach();
+}
+
+// says on the TV that the page online has gone, or why it won't come up, once,
+// and when that's over
+class OnlineNews {
+public:
+    void Step(const OnlineStatus& now) {
+        const OnlineStatus before = std::exchange(before_, now);
+        if (!now.on) {
+            told_ = false;
+        } else if (now.connected) {
+            if (before.connected) return;
+            REXLOG_INFO("Party queue: the guests' page is online");  // not where: its code is a key
+            // in the place of the one that said it wasn't
+            if (std::exchange(told_, false)) Say("The online page is working", "Guests can join from anywhere with the code on screen", "");
+        } else if (before.connected) {
+            REXLOG_WARN("Party queue: the guests' page online is out of reach: {}", now.problem);
+            told_ = true;
+            Say("The online page is out of reach", "Guests can join on your Wi-Fi with the code on screen", now.problem);
+        } else if (!now.problem.empty() && now.problem != before.problem) {
+            REXLOG_WARN("Party queue: the guests' page isn't online: {}", now.problem);
+            if (!std::exchange(told_, true)) Say("The online page isn't working", now.problem, "Guests can join on your Wi-Fi");
+        }
+    }
+
+private:
+    static void Say(const std::string& title, const std::string& line, const std::string& detail) {
+        notices::Notice notice;
+        notice.key = "party_online";
+        notice.title = title;
+        notice.line = line;
+        notice.detail = detail;
+        notices::Post(std::move(notice));
+    }
+    OnlineStatus before_;
+    bool told_ = false;  // that it isn't there
+};
+
 void Run(Runtime& rt) {
     std::thread songs([&rt] { SongsThread(rt); });
+    OnlineNews online_news;
     uint64_t saved = 0;
     Clock::time_point last_save{}, last_url{};
     bool first = true, on_before = false, warned = false;
@@ -418,11 +518,16 @@ void Run(Runtime& rt) {
             wifi = rt.wifi;
             password = rt.password;
         }
-        const std::string pin = HostPin(rt);
+        const std::string pin = HostPin();
         const GameView view = View(url);
+        if (REXCVAR_GET(party_online)) StartRelay(rt);
+        const OnlineStatus online = rt.relay.Status(now);
+        online_news.Step(online);
+        std::string guest_url;
         {
             std::lock_guard lock(rt.mutex);
             rt.party.SetPin(pin);
+            rt.party.SetOnlineStatus(online);
             rt.party.Tick(view, rt.pilot, UnixNow(), now);
             // It presses nothing while the highlight settles, which is when
             // the Music Library would bring in new songs and make its list
@@ -446,8 +551,15 @@ void Run(Runtime& rt) {
             // the song list plays it, so only over that
             const bool preview = board && screen->over_scene && !screen->next.empty();
             SetPreviewSong(preview ? screen->next.front().shortname : std::string());
+            guest_url = rt.party.GuestUrl();
         }
-        screen->url = url;
+        // no need of the PC's own Wi-Fi for the page online
+        if (guest_url != url) wifi.clear();
+        {
+            std::lock_guard lock(rt.url_mutex);
+            rt.guest_url = guest_url;
+        }
+        screen->url = guest_url;
         screen->wifi = wifi;
         screen->password = password;
         rt.Show(screen->kind == ScreenKind::kNone ? nullptr : std::move(screen));
@@ -481,7 +593,7 @@ void Start(const fs::path& config_path) {
     }
     Runtime& rt = Rt();
     if (rt.thread.joinable()) return;
-    rt.config_path = config_path;
+    ConfigPath() = config_path;
     rt.stopping = false;
     Load(rt);
     rt.thread = std::thread([&rt] { Run(rt); });
@@ -498,11 +610,11 @@ void Stop() {
     rt.thread.join();
 }
 
-std::string Api(std::string_view body, const std::string& client) {
+std::string Api(std::string_view body, const std::string& client, bool online) {
     Runtime& rt = Rt();
     std::lock_guard lock(rt.mutex);
     const auto now = Clock::now();
-    std::string reply = rt.party.Call(body, client, UnixNow(), now);
+    std::string reply = rt.party.Call(body, client, UnixNow(), now, online);
     // the lock follows the host's switch at once
     LockRules rules = rt.party.Lock(now);
     if (!On()) rules.lock = false;
@@ -527,7 +639,7 @@ std::string QrSvg() {
     std::string url;
     {
         std::lock_guard lock(rt.url_mutex);
-        url = rt.url;
+        url = rt.guest_url;
     }
     if (url.empty()) return {};
     const auto code = song_pick_qr::Encode(url, song_pick_qr::kQuiet);

@@ -69,6 +69,8 @@
 @media (max-width: 1099px) {
   body:not([data-tab=queue]) #game { display: none; }
 }
+/* they're on that tab, with buttons */
+body[data-tab=guests] #knock { display: none; }
 /* on a computer, the game beside the rest */
 @media (min-width: 1100px) {
   .bar, main { max-width: 1180px; }
@@ -103,6 +105,7 @@
       <button>Sign in</button>
     </div>
   </form>
+  <div id="knock" class="note" role="status" hidden><div></div><button id="knock-look" class="plain" type="button">Look</button></div>
   <div id="host" hidden>
     <section id="game">
       <div class="panel">
@@ -166,6 +169,20 @@
         <div id="no-url" class="muted">Phones can't connect to this PC. In the game's settings, check Other Apps &gt; Web access.</div>
         <div id="invite" hidden><img id="qr" alt="QR code for the guests' page"><p id="url"></p></div>
         <p><a href="/board" target="_blank">Open the queue for a TV</a></p>
+        </div>
+        <h2>Online</h2>
+        <div class="panel">
+          <label class="switch"><input id="online" type="checkbox"><span>Let guests join over the internet
+            <span class="muted">They can open the page from anywhere. Their names, their requests and your song list pass through band3's server while the party runs.</span></span></label>
+          <div id="online-more" hidden>
+            <p id="online-status" class="muted" role="status"></p>
+            <label class="switch"><input type="checkbox" data-set="approve"><span>Ask me before someone new joins
+              <span class="muted">Only for people joining over the internet</span></span></label>
+            <div class="row">
+              <button id="copy" class="plain grow" type="button">Copy the link</button>
+              <button id="new-code" class="plain grow" type="button">New code</button>
+            </div>
+          </div>
         </div>
         <h2>Queue</h2>
         <div class="panel">
@@ -411,6 +428,12 @@ function addSheet(song) {
 
 // ---- guests
 
+$("knock-look").onclick = () => document.querySelector("[data-tab=guests]").click();
+function drawKnock() {
+  const at = state.guests.filter((g) => g.waiting && !g.blocked);
+  $("knock").hidden = !at.length;
+  if (at.length) $("knock").firstElementChild.textContent = at[0].name + (at.length > 1 ? " and " + (at.length - 1) + " more want" : " wants") + " to join";
+}
 $("add-guest").onsubmit = async (e) => {
   e.preventDefault();
   if (await act("host_guest_add", {name: $("guest-name").value})) $("guest-name").value = "";
@@ -421,13 +444,23 @@ function drawGuests() {
   if (now === guestsDrawn) return;
   guestsDrawn = now;
   $("no-guests").hidden = state.guests.length > 0;
-  $("guests").replaceChildren(...state.guests.map((g) => {
+  // who's at the door first
+  $("guests").replaceChildren(...[...state.guests].sort((a, b) => (b.waiting && !b.blocked) - (a.waiting && !a.blocked)).map((g) => {
     const li = el("li", "song wrap");
     const on = state.queue.filter((e) => e.slots.some((s) => s.guest === g.id)).length;
     const bits = [g.played + " played", on + " in the queue"];
     if (!g.phone) bits.push("no phone");
+    if (g.online) bits.push("online");
     if (g.shares) bits.push("may share a phone with " + g.shares);
     if (g.blocked) bits.unshift("blocked");
+    if (g.waiting && !g.blocked) {
+      li.append(info(g.name, "Wants to join"));
+      const row = el("div", "row wide");
+      row.append(button("Let in", "grow", () => act("host_guest_accept", {guest: g.id})),
+                 button("Refuse", "danger grow", () => act("host_guest_block", {guest: g.id, on: true})));
+      li.append(row);
+      return li;
+    }
     li.append(info(g.name, bits.join(" · ")), button("Edit", "plain", () => guestSheet(g)));
     return li;
   }));
@@ -474,6 +507,29 @@ $("new-party").onclick = () => confirmSheet("Start a new party?", "This clears t
 $("others").onclick = () => act("host_sign_out_others", {}, "Only this phone is signed in as the host");
 $("logout").onclick = async () => { if (await act("host_logout")) { kept.set("host", ""); ask("state"); } };
 
+$("online").onchange = () => act("host_online", {on: $("online").checked});
+$("new-code").onclick = () => confirmSheet("Make a new code?", "The old link and QR code stop working. Guests who are already in stay in.", "New code",
+                                           () => act("host_new_code", {}, "The TV shows the new code"));
+$("copy").onclick = () => {
+  // the clipboard's own way needs https
+  const box = el("textarea");
+  box.value = state.online.url;
+  box.style.position = "fixed";
+  document.body.append(box);
+  box.select();
+  const done = document.execCommand("copy");
+  box.remove();
+  toast(done ? "Link copied" : "Couldn't copy it. The link is under Invite people.");
+};
+function drawOnline() {
+  const o = state.online;
+  if (document.activeElement !== $("online") || $("online").checked === o.on) $("online").checked = o.on;
+  $("online-more").hidden = !o.on;
+  $("online-status").textContent = o.connected ? "Connected · " + (o.phones === 1 ? "1 phone has" : o.phones + " phones have") + " the page open" :
+      o.problem ? "Not connected: " + o.problem + (/[.!?]$/.test(o.problem) ? "" : ".") + " Guests can still join on your Wi-Fi." : "Connecting…";
+  $("copy").disabled = $("new-code").disabled = !o.connected;
+}
+
 let bandDrawn = "";
 function drawBand() {
   const now = JSON.stringify(state.band);
@@ -501,7 +557,7 @@ function drawSettings() {
   $("hosts").textContent = state.hosts === 1 ? "This is the only phone signed in as a host." : state.hosts + " phones are signed in as hosts.";
   $("others").hidden = state.hosts < 2;
   for (const i of document.querySelectorAll("[data-set]")) {
-    const value = i.dataset.set in r ? r[i.dataset.set] : s[i.dataset.set];
+    const value = i.dataset.set in r ? r[i.dataset.set] : i.dataset.set in state.online ? state.online[i.dataset.set] : s[i.dataset.set];
     if (i.type === "checkbox") i.checked = value;
     else if (document.activeElement !== i) i.value = value;
   }
@@ -527,16 +583,21 @@ function drawSettings() {
   $("no-url").hidden = !!url;
   $("invite").hidden = !url;
   if (url) $("qr").src = "/party/qr.svg?u=" + encodeURIComponent(url);
-  $("url").textContent = url.replace(/^http:\/\//, "").replace(/\/$/, "");
+  $("url").textContent = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
 onState = () => {
   $("login").hidden = state.host;
   $("host").hidden = $("top").hidden = !state.host;
-  if (!state.host) return;
+  if (!state.host) {
+    $("knock").hidden = true;
+    return;
+  }
   drawGame();
   drawQueue();
   drawGuests();
+  drawKnock();
+  drawOnline();
   drawBand();
   drawSettings();
   search.update();

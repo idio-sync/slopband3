@@ -1109,6 +1109,15 @@ REXCVAR_DEFINE_STRING(party_host_pin, "", "Band3/Online",
     "The PIN the party queue's host page asks for. Empty, band3 makes one the first time "
     "party_queue is on. Changing it signs every host out");
 
+REXCVAR_DEFINE_BOOL(party_online, false, "Band3/Online",
+    "Have the party queue's guest page on band3's server too (party_online_server), so guests can "
+    "open it from anywhere, without the Wi-Fi's password. Their names, their requests and the song "
+    "list pass through the server while the party runs. The host's page stays on the PC's own network");
+
+REXCVAR_DEFINE_STRING(party_online_token, "", "Band3/Online",
+    "The access key for party_online, for a server that isn't open to everyone. band3 never writes "
+    "it to its log");
+
 // Home Assistant (src/Net/home_assistant.h): a host or a webhook URL turns it on
 REXCVAR_DEFINE_STRING(ha_mqtt_host, "", "Band3/Online",
     "Home Assistant's MQTT broker (host name or address), which band3 tells the song, score, "
@@ -1231,6 +1240,13 @@ REXCVAR_DEFINE_STRING(report_url, "https://rockband.idiosynchronic.com/api/repor
     "Where Report a Bug sends a report when you press Send: the https address of a band3-reports "
     "server, which passes it on to a private GitHub repository. Empty takes Send away: band3 makes "
     "a file for you to attach to GitHub's public form instead");
+
+// Band3/Advanced/Party: src/Party/party_relay.h
+
+REXCVAR_DEFINE_STRING(party_online_server, "https://rockband.idiosynchronic.com/p",
+    "Band3/Advanced/Party",
+    "The band3-party server that has the guests' page for party_online: its https address, to "
+    "which band3 adds the party's code");
 
 // Band3/Advanced/Scrobbling: where scrobbles go, for a test server
 

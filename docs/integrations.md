@@ -326,6 +326,24 @@ and picks it), opens the song list, pauses, sets the volume and venue, reorders 
 songs, puts anyone on any instrument, adds people without a phone and blocks guests. A blocked
 guest's phone can't join again under another name.
 
+**Over the internet.** Guests normally need to be on the same network as this PC. With **Let guests join over the
+internet** (`party_online`, in the same settings, or on the host page), the QR code opens the same page on band3's
+server, which works from anywhere, on phones without your Wi-Fi's password too.
+
+- For now the server only takes parties from people with an access key (**Online access key**, `party_online_token`).
+- Guests' names, what they ask for and your song list pass through the server. It holds them in memory while the
+  party is on, and drops them when you turn this off, or 15 minutes after band3 closes. Album covers aren't sent.
+- Anyone with the link can ask for songs. **Ask me before someone new joins** on the host page lets you decide
+  about each person first, and **New code** makes the old link and QR code stop working, for everyone who isn't in already.
+- The host page isn't online: `/host` only opens on your own network, and nobody can sign in as the host from the server's page.
+- If the connection is lost for 30 seconds, the QR code goes back to the page on your network. Guests who are on your
+  Wi-Fi get a link to it, and carry on under the same name.
+- band3 makes the connection itself, so there's no port to open. It sends only what changes: in a test, 60 phones for
+  under a minute came to 4 MB, 3 of them the page itself, which phones then keep.
+
+To use a server of your own, run `band3-party` from [band3-rooms](https://github.com/idio-sync/band3-rooms) and set
+`party_online_server`.
+
 **Names on another phone.** A name belongs to the phone that joined with it. Someone who comes back
 on another phone gets it once you press **Let them back in** beside their name. Someone you added
 yourself can join with that name straight away.

@@ -26,10 +26,10 @@ KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
 class Sim:
     """tools/party_sim, a line in and a line out, kept ticking."""
 
-    def __init__(self, program, song, results):
+    def __init__(self, program, song, results, online):
         self.lock = threading.Lock()
         self.process = subprocess.Popen(
-            [program, str(song), str(results)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [program, str(song), str(results), *online], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             encoding="utf-8")
         threading.Thread(target=self._tick, daemon=True).start()
 
@@ -109,10 +109,15 @@ def main():
     parser.add_argument("--url", help="the address the QR code opens (http://localhost:<port>/)")
     parser.add_argument("--song", type=float, default=60, help="how long a song lasts, in seconds")
     parser.add_argument("--results", type=float, default=10, help="how long its results do")
+    parser.add_argument("--online", help="a band3-party's address, to have the guests' page there as well: http://127.0.0.1:19536/p")
+    parser.add_argument("--key", default="", help="its access key")
     args = parser.parse_args()
     url = args.url or f"http://localhost:{args.port}/"
-    sim = Sim(args.sim, args.song, args.results)
+    sim = Sim(args.sim, args.song, args.results, [args.online, args.key] if args.online else [])
     sim.ask({"qr": url})
+    if args.online:
+        time.sleep(3)
+        print("Online:", json.loads(sim.ask({"qr": url}))["online"] or "not reached", flush=True)
     print(f"Guests: {url}   Host (PIN 1234): {url}host   TV: {url}board", flush=True)
     ThreadingHTTPServer(("0.0.0.0", args.port), handler(sim, url)).serve_forever()
 

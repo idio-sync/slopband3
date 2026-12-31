@@ -353,6 +353,7 @@ constexpr Condition kWithKeyboard{"mnk_mode", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
 constexpr Condition kWithHttp{"http_enabled", "true"};
 constexpr Condition kWithPartyQueue{"party_queue", "true"};
+constexpr Condition kWithPartyOnline{"party_online", "true"};
 constexpr Condition kWithLastfm{"lastfm_enabled", "true"};
 constexpr Condition kWithListenBrainz{"listenbrainz_enabled", "true"};
 constexpr Condition kWithEvents{"events_enabled", "true"};
@@ -474,6 +475,13 @@ constexpr Setting kSettings[] = {
      .widget = kText, .shown_when = kWithPartyQueue,
      .about = "The host page asks for this. band3 makes one when it's empty. Changing it signs "
               "every host out."},
+    {.cvar = "party_online", .category = kGame, .section = "Party",
+     .label = "Let guests join over the internet", .widget = kCheckbox, .shown_when = kWithPartyQueue,
+     .about = "Guests can open the page from anywhere, without your Wi-Fi password. Their names, "
+              "their requests and your song list pass through band3's server while the party runs."},
+    {.cvar = "party_online_token", .category = kGame, .section = "Party", .label = "Online access key",
+     .widget = kText, .shown_when = kWithPartyOnline,
+     .about = "band3's server only takes parties from people with a key for now."},
     {.cvar = "party_mode", .category = kGame, .section = "Party", .label = "Party mode",
      .widget = kCheckbox,
      .about = "Hides selected menu items (like Career, Options, Quit, and PC Menu) for parties "
@@ -2317,7 +2325,7 @@ std::optional<std::string> SettingsModel::Warning(std::string_view cvar) const {
 bool SettingsModel::Secret(std::string_view cvar) const {
     const Setting* setting = Find(cvar);
     return setting && (setting->widget == Widget::kPassword || setting->widget == Widget::kLastfmAccount ||
-                       cvar == "requests_token");
+                       cvar == "requests_token" || cvar == "party_online_token");
 }
 
 std::string SettingsModel::Refusal(std::string_view cvar, std::string_view value) const {

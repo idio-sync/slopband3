@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 #include <algorithm>
+#include <format>
 #include <string>
 #include <vector>
 #include "src/Net/json.h"
@@ -25,10 +26,12 @@ struct Pretend : Party::Control, Autopilot::Game {
     void SetVolume(int p) override { volume = p; }
     void SetMuted(bool) override {}
     bool SetVenue(const std::string& v) override { return v == "Arena"; }
-    std::string NewToken() override { return "token" + std::to_string(++tokens); }
+    std::string NewToken() override { return std::format("{:08x}{:024x}", ++tokens * 0x9E3779B1u, 0); }
     void Announce(const std::string& a, const std::string& b, const std::string& c) override {
         banners.push_back(a + "|" + b + "|" + c);
     }
+    int online = -1;
+    void SetOnline(bool on) override { online = on; }
     std::string broken;  // a song the game's list doesn't have
     int tried_broken = 0;
     Select SelectSong(const std::string& name) override {
@@ -901,4 +904,129 @@ TEST_CASE("The corner doesn't call the song that's starting the next one") {
     REQUIRE(info.kind == ScreenKind::kCorner);
     REQUIRE(info.next.size() == 1);
     CHECK(info.next[0].shortname == "two");
+}
+
+TEST_CASE("A phone online is only ever a guest") {
+    Rig r;
+    r.Login();
+    const auto online = [&](const std::string& body, const std::string& device = "d1") {
+        const auto v = json::Parse(r.party.Call(body, device, 1000, r.now, true));
+        REQUIRE(v);
+        CHECK((*v)["state"].IsNull());
+        return *v;
+    };
+    CHECK_FALSE(online(R"({"do":"login","pin":"4321"})")["ok"].Bool(true));
+    CHECK_FALSE(online("{\"do\":\"host_start\",\"host\":\"" + r.host + "\"}")["ok"].Bool(true));
+    CHECK_FALSE(online("{\"do\":\"host_online\",\"on\":true,\"host\":\"" + r.host + "\"}")["ok"].Bool(true));
+    CHECK(r.game.online == -1);
+    const std::string ann = online(R"({"do":"join","name":"Ann"})")["token"].Text();
+    CHECK_FALSE(ann.empty());
+    CHECK(online("{\"do\":\"add\",\"me\":\"" + ann + "\",\"song\":\"one\"}")["ok"].Bool());
+    // blocked, their phone can't come back under another name, but the one beside it can
+    const auto guests = r.Host("start_nothing")["state"]["guests"].Items();
+    REQUIRE(guests.size() == 1);
+    CHECK(guests[0]["online"].Bool());
+    r.Host("guest_block", ",\"on\":true,\"guest\":" + guests[0]["id"].Text());
+    CHECK_FALSE(online(R"({"do":"join","name":"Anna"})")["ok"].Bool(true));
+    CHECK(online(R"({"do":"join","name":"Bo"})", "d2")["ok"].Bool());
+}
+
+TEST_CASE("Someone new online waits for the host, when the host says so") {
+    Rig r;
+    r.Login();
+    r.Host("set", ",\"approve\":true");
+    const auto online = [&](const std::string& body) { return *json::Parse(r.party.Call(body, "d1", 1000, r.now, true)); };
+    const std::string ann = online(R"({"do":"join","name":"Ann"})")["token"].Text();
+    const std::string add = "{\"do\":\"add\",\"me\":\"" + ann + "\",\"song\":\"one\"}";
+    CHECK(online(add)["error"].Text() == "The host has to let you in first");
+    CHECK(r.party.OnlineGuests()[0].second.find("\"waiting\":true") != std::string::npos);
+    const std::string bo = r.Join("Bo");  // on the Wi-Fi, as ever
+    CHECK(r.Guest(bo, "add", ",\"song\":\"two\"")["ok"].Bool());
+    // kept over a restart
+    Rig again;
+    REQUIRE(again.party.Load(r.party.Save(), true));
+    CHECK(again.party.TheQueue().rules.approve);
+    CHECK(again.party.TheQueue().Guests()[0].waiting);
+    r.Host("guest_accept", ",\"guest\":1");
+    CHECK(online(add)["ok"].Bool());
+}
+
+TEST_CASE("What goes online") {
+    Rig r;
+    r.view.url = "http://10.0.0.1:21070/";
+    r.Tick();
+    const OnlineState at = r.party.Online();
+    CHECK(at.room.code.size() == 8);
+    CHECK(at.room.code.find_first_not_of("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") == std::string::npos);
+    CHECK_FALSE(at.room.secret.empty());
+    CHECK(at.room == r.party.Online().room);
+    CHECK(at.songs.size() == 16);
+    r.party.SetCatalog({Make("one"), Make("two"), Make("three"), Make("four")});
+    CHECK(r.party.Online().songs == at.songs);
+    r.party.SetCatalog({Make("one")});
+    CHECK(r.party.Online().songs != at.songs);
+    r.party.SetCatalog({Make("one"), Make("two"), Make("three"), Make("four")});
+
+    const std::string ann = r.Join("Ann"), bo = r.Join("Bo");
+    r.Guest(ann, "add", ",\"song\":\"one\",\"parts\":[\"guitar\"]");
+    const OnlineState with = r.party.Online();
+    CHECK(with.key != at.key);
+    CHECK(with.revision != at.revision);
+    const auto shared = json::Parse(with.shared);
+    REQUIRE(shared);
+    CHECK((*shared)["queue"].Items().size() == 1);
+    CHECK((*shared)["local"].Text() == "http://10.0.0.1:21070/");
+    // nobody's secrets, nor the host's things
+    for (const std::string& secret : {ann, bo, with.room.secret, std::string("4321"), std::string("settings"), std::string("controllers")}) {
+        CHECK(with.shared.find(secret) == std::string::npos);
+    }
+    const auto guests = r.party.OnlineGuests();
+    REQUIRE(guests.size() == 2);
+    CHECK(guests[0].first == ann);
+    CHECK((*json::Parse(guests[0].second))["me"]["name"].Text() == "Ann");
+
+    // how far the song is isn't news; pausing it is
+    r.view.length_ms = 200000;
+    r.view.position_ms = 1000;
+    r.Play("two");
+    const OnlineState playing = r.party.Online();
+    CHECK(playing.moving);
+    CHECK(playing.position_ms == 1000);
+    r.view.position_ms = 5000;
+    r.view.score = 9999;
+    r.Tick();
+    CHECK(r.party.Online().key == playing.key);
+    CHECK(r.party.Online().shared != playing.shared);
+    r.view.paused = true;
+    r.Tick();
+    CHECK(r.party.Online().key != playing.key);
+}
+
+TEST_CASE("The page's address online") {
+    Rig r;
+    r.view.url = "http://10.0.0.1:21070/";
+    r.Login();
+    const OnlineRoom room = r.party.Online().room;
+    r.party.SetOnlineStatus({true, true, 4, "https://example.com/p/" + room.code, ""});
+    auto v = r.Host("set")["state"];
+    CHECK(v["game"]["url"].Text() == "https://example.com/p/" + room.code);
+    CHECK(v["online"]["connected"].Bool());
+    CHECK(v["online"]["phones"].Number(0) == 4);
+    // back to the one here when it's lost
+    r.party.SetOnlineStatus({true, false, 0, "https://example.com/p/" + room.code, "Can't reach the server"});
+    r.Tick();
+    CHECK(r.Host("set")["state"]["game"]["url"].Text() == "http://10.0.0.1:21070/");
+    // a new code is the same party; a new party is another
+    r.Host("new_code");
+    CHECK(r.party.Online().room.code != room.code);
+    CHECK(r.party.Online().room.secret == room.secret);
+    Rig again;
+    REQUIRE(again.party.Load(r.party.Save(), true));
+    CHECK(again.party.Online().room == r.party.Online().room);
+    REQUIRE(again.party.Load(r.party.Save(), false));
+    CHECK(again.party.Online().room.secret != room.secret);
+    r.Host("new_party");
+    CHECK(r.party.Online().room.secret != room.secret);
+    r.Host("online", ",\"on\":true");
+    CHECK(r.game.online == 1);
 }

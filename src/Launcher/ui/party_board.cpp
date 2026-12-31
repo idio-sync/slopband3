@@ -71,7 +71,7 @@ float Players(ImDrawList* dl, float x, float y, float width, const ScreenSong& s
 }
 
 std::string Address(const std::string& url) {
-    std::string out = url.starts_with("http://") ? url.substr(7) : url;
+    std::string out = url.starts_with("http://") ? url.substr(7) : url.starts_with("https://") ? url.substr(8) : url;
     if (out.ends_with('/')) out.pop_back();
     return out;
 }

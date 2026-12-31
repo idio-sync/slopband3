@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <utility>
 #include "src/Net/http_request.h"
 #include "src/Net/json.h"
@@ -120,6 +121,10 @@ void Party::SetCatalog(std::vector<CatalogSong> songs) {
         for (size_t p = 0; p < kParts; p++) out += (p ? "," : "") + std::to_string(s.tiers[p]);
         out += "]]";
     }
+    // FNV-1a of the songs, without the version before them
+    uint64_t hash = 0xCBF29CE484222325;
+    for (const char c : std::string_view(out).substr(out.find(",\"parts\":"))) hash = (hash ^ static_cast<uint8_t>(c)) * 0x100000001B3;
+    catalog_id_ = catalog_.empty() ? std::string() : std::format("{:016x}", hash);
     catalog_json_ = std::make_shared<const std::string>(out + "]}");
 }
 
@@ -163,7 +168,10 @@ std::string Party::StartEntry(int entry, Clock::time_point now) {
     return {};
 }
 
-std::string Party::Call(std::string_view body, const std::string& client, int64_t unix_now, Clock::time_point now) {
+std::string Party::Call(std::string_view body, const std::string& from, int64_t unix_now, Clock::time_point now,
+                        bool online) {
+    // a phone's ID online is never taken for an address here
+    const std::string client = online ? "online:" + from : from;
     const auto parsed = json::Parse(body);
     if (!parsed || !parsed->IsObject()) return "{\"ok\":false,\"error\":\"Send the request as JSON\"}";
     const CallArgs args{*parsed};
@@ -171,7 +179,7 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
 
     Caller caller;
     const std::string host_token = args.Text("host");
-    caller.host = !host_token.empty() && std::ranges::any_of(hosts_, [&](const std::string& t) {
+    caller.host = !online && !host_token.empty() && std::ranges::any_of(hosts_, [&](const std::string& t) {
         return Same(host_token, t);
     });
     const Guest* me = queue_.ByToken(args.Text("me"));
@@ -184,6 +192,9 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
     std::string error, extra;
     if (what == "state" || what.empty()) {
         // the state is the answer
+    } else if (online && (what == "login" || what.starts_with("host_"))) {
+        // the server doesn't pass these on either
+        error = "Only on the party's own Wi-Fi";
     } else if (what == "login") {
         std::string token;
         error = Login(args.Text("pin"), client, now, token);
@@ -210,7 +221,7 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
         } else {
             int id = 0;
             const std::string token = control_.NewToken();
-            error = queue_.Join(args.Text("name"), token, client, id);
+            error = queue_.Join(args.Text("name"), token, client, id, online && queue_.rules.approve);
             if (error.empty()) {
                 caller.guest = id;
                 extra = ",\"token\":" + JsonString(token);
@@ -218,11 +229,14 @@ std::string Party::Call(std::string_view body, const std::string& client, int64_
         }
     } else if (!caller.guest) {
         error = "Enter your name first";
+    } else if (me->waiting) {
+        error = "The host has to let you in first";
     } else {
         error = GuestCall(what, args, caller.guest);
     }
-    return std::string("{\"ok\":") + (error.empty() ? "true" : "false,\"error\":" + JsonString(error)) + extra +
-           ",\"state\":" + StateJson(caller, now) + "}";
+    const std::string answer = std::string("{\"ok\":") + (error.empty() ? "true" : "false,\"error\":" + JsonString(error)) + extra;
+    if (online) return answer + "}";
+    return answer + ",\"state\":" + StateJson(caller, now) + "}";
 }
 
 // {"difficulty":{"guitar":"hard"}}, as they'd have it from now on
@@ -294,7 +308,8 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         // another night's helpers don't run this one
         const std::string mine = args.Text("host");
         std::erase_if(hosts_, [&](const std::string& t) { return t != mine; });
-        if (what == "new_party") queue_.StartOver(), fails_.clear();
+        // last night's link doesn't lead to this one
+        if (what == "new_party") queue_.StartOver(), fails_.clear(), room_ = {};
         Touch();
         return {};
     }
@@ -315,6 +330,10 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         int id = 0;
         return queue_.Join(args.Text("name"), {}, {}, id);
     }
+    if (what == "guest_accept") return queue_.Accept(args.Int("guest")), std::string();
+    // the page online
+    if (what == "online") return control_.SetOnline(args.Bool("on")), std::string();
+    if (what == "new_code") return NewCode(), std::string();
     if (what == "guest_release") return queue_.Release(args.Int("guest")), std::string();
     if (what == "guest_rename") return queue_.Rename(args.Int("guest"), args.Text("name"));
     if (what == "guest_block") return queue_.SetBlocked(args.Int("guest"), args.Bool("on")), std::string();
@@ -331,6 +350,8 @@ std::string Party::HostCall(std::string_view what, const CallArgs& args, Clock::
         flag("open", r.open);
         flag("fair", r.fair);
         flag("repeats", r.repeats);
+        flag("approve", r.approve);
+        if (!r.approve) queue_.Accept(0);
         number("max_requests", r.max_requests, 0, 99);
         number("max_signups", r.max_signups, 1, 99);
         number("max_players", r.max_players, 1, 4);
@@ -815,51 +836,65 @@ std::string Party::EntryState(const Entry& e, const std::array<bool, kParts>* yi
     return out + "]}";
 }
 
-std::string Party::StateJson(const Caller& caller, Clock::time_point now) const {
-    const Rules& r = queue_.rules;
-    std::string out = std::string("{\"host\":") + Bool(caller.host) + ",\"host_in\":" + Bool(HostIn()) + ",\"catalog\":" + std::to_string(catalog_version_);
-    if (const Guest* me = queue_.Find(caller.guest)) {
-        out += ",\"me\":{\"id\":" + std::to_string(me->id) + ",\"name\":" + JsonString(me->name) +
-               ",\"blocked\":" + Bool(me->blocked) + ",\"played\":" + std::to_string(me->played) + ",\"notes\":[";
-        for (size_t i = 0; i < me->notes.size(); i++) out += (i ? "," : "") + JsonString(me->notes[i]);
-        out += "],\"difficulty\":{";
-        bool first = true;
-        for (size_t i = 0; i < kParts; i++) {
-            if (me->difficulty[i] == kNoDifficulty) continue;
-            out += (first ? "" : ",") + JsonString(PartName(static_cast<Part>(i))) + ":" +
-                   JsonString(DifficultyName(me->difficulty[i]));
-            first = false;
-        }
-        out += "}}";
-    } else {
-        out += ",\"me\":null";
+std::string Party::MeJson(const Guest& me) const {
+    std::string out = "{\"id\":" + std::to_string(me.id) + ",\"name\":" + JsonString(me.name) +
+                      ",\"blocked\":" + Bool(me.blocked) + ",\"waiting\":" + Bool(me.waiting) +
+                      ",\"played\":" + std::to_string(me.played) + ",\"notes\":[";
+    for (size_t i = 0; i < me.notes.size(); i++) out += (i ? "," : "") + JsonString(me.notes[i]);
+    out += "],\"difficulty\":{";
+    bool first = true;
+    for (size_t i = 0; i < kParts; i++) {
+        if (me.difficulty[i] == kNoDifficulty) continue;
+        out += (first ? "" : ",") + JsonString(PartName(static_cast<Part>(i))) + ":" +
+               JsonString(DifficultyName(me.difficulty[i]));
+        first = false;
     }
-    out += std::string(",\"rules\":{\"open\":") + Bool(r.open) + ",\"fair\":" + Bool(r.fair) +
+    return out + "}}";
+}
+
+std::string Party::CommonJson(const GameView& game, const std::vector<int>& order,
+                              const std::vector<std::array<bool, kParts>>* yields, size_t shown) const {
+    const Rules& r = queue_.rules;
+    std::string out = std::string("\"rules\":{\"open\":") + Bool(r.open) + ",\"fair\":" + Bool(r.fair) +
            ",\"max_requests\":" + std::to_string(r.max_requests) + ",\"max_signups\":" + std::to_string(r.max_signups) +
            ",\"repeats\":" + Bool(r.repeats) + ",\"max_players\":" + std::to_string(r.max_players) +
            ",\"parts\":" + PartsJson(r.parts) + "}";
 
-    out += ",\"game\":{\"screen\":" + JsonString(game_.screen) + ",\"in_song\":" + Bool(was_in_song_) +
-           ",\"paused\":" + Bool(game_.paused) + ",\"song\":" + JsonString(was_in_song_ ? game_.shortname : "") +
-           ",\"title\":" + JsonString(was_in_song_ ? game_.title : "") +
-           ",\"artist\":" + JsonString(was_in_song_ ? game_.artist : "") +
-           ",\"position_ms\":" + std::to_string(was_in_song_ ? game_.position_ms : -1) +
-           ",\"length_ms\":" + std::to_string(was_in_song_ ? game_.length_ms : 0) +
-           ",\"score\":" + std::to_string(game_.score) + ",\"url\":" + JsonString(game_.url) + "}";
+    out += ",\"game\":{\"screen\":" + JsonString(game.screen) + ",\"in_song\":" + Bool(was_in_song_) +
+           ",\"paused\":" + Bool(game.paused) + ",\"song\":" + JsonString(was_in_song_ ? game.shortname : "") +
+           ",\"title\":" + JsonString(was_in_song_ ? game.title : "") +
+           ",\"artist\":" + JsonString(was_in_song_ ? game.artist : "") +
+           ",\"position_ms\":" + std::to_string(was_in_song_ ? game.position_ms : -1) +
+           ",\"length_ms\":" + std::to_string(was_in_song_ ? game.length_ms : 0) +
+           ",\"score\":" + std::to_string(game.score) + ",\"url\":" + JsonString(GuestUrl()) + "}";
 
     out += ",\"up\":" + std::to_string(Up()) + ",\"can_join\":" + Bool(settings_.lock.lock && settings_.lock.players_join);
     out += ",\"current\":" + (queue_.Current() ? EntryState(*queue_.Current(), nullptr) : std::string("null"));
     out += ",\"queue\":[";
-    const std::vector<int> order = queue_.Order();
-    const auto yields = queue_.Yielding(caller.guest, order);
-    for (size_t i = 0; i < order.size(); i++) out += (i ? "," : "") + EntryState(*queue_.Get(order[i]), &yields[i]);
+    for (size_t i = 0; i < order.size(); i++) {
+        out += (i ? "," : "") + EntryState(*queue_.Get(order[i]), yields ? &(*yields)[i] : nullptr);
+    }
     out += "],\"history\":[";
     const auto& history = queue_.History();
-    const size_t shown = std::min<size_t>(history.size(), caller.host ? Queue::kMaxHistory : 20);
-    for (size_t i = 0; i < shown; i++) out += (i ? "," : "") + EntryState(history[i], nullptr);
-    out += "]";
+    for (size_t i = 0; i < std::min(history.size(), shown); i++) out += (i ? "," : "") + EntryState(history[i], nullptr);
+    return out + "]";
+}
+
+// how many songs played a guest's page lists
+constexpr size_t kGuestHistory = 20;
+
+std::string Party::StateJson(const Caller& caller, Clock::time_point now) const {
+    const Guest* me = queue_.Find(caller.guest);
+    const std::vector<int> order = queue_.Order();
+    const auto yields = queue_.Yielding(caller.guest, order);
+    std::string out = std::string("{\"host\":") + Bool(caller.host) + ",\"host_in\":" + Bool(HostIn()) +
+                      ",\"catalog\":" + std::to_string(catalog_version_) + ",\"me\":" + (me ? MeJson(*me) : "null") + "," +
+                      CommonJson(game_, order, &yields, caller.host ? Queue::kMaxHistory : kGuestHistory);
 
     if (caller.host) {
+        out += std::string(",\"online\":{\"on\":") + Bool(online_.on) + ",\"connected\":" + Bool(online_.connected) +
+               ",\"phones\":" + std::to_string(online_.phones) + ",\"url\":" + JsonString(online_.url) +
+               ",\"problem\":" + JsonString(online_.problem) + ",\"approve\":" + Bool(queue_.rules.approve) + "}";
         out += std::string(",\"queue_screen\":") + Bool(Showing(now, false) == ScreenKind::kBoard) + ",\"between_songs\":" + Bool(BetweenSongs()) +
                ",\"locked\":" + Bool(Lock(now).lock) + ",\"held\":" + Bool(held_) +
                ",\"hosts\":" + std::to_string(hosts_.size());
@@ -906,11 +941,68 @@ std::string Party::StateJson(const Caller& caller, Clock::time_point now) const 
             if (i) out += ',';
             out += "{\"id\":" + std::to_string(g.id) + ",\"name\":" + JsonString(g.name) +
                    ",\"played\":" + std::to_string(g.played) + ",\"blocked\":" + Bool(g.blocked) +
+                   ",\"waiting\":" + Bool(g.waiting) + ",\"online\":" + Bool(g.client.starts_with("online:")) +
                    ",\"phone\":" + Bool(!g.token.empty()) + ",\"shares\":" + JsonString(shares) + "}";
         }
         out += "]";
     }
     return out + "}";
+}
+
+// ---- the guests' page online
+
+void Party::NewCode() {
+    // five bits of each byte: none of these looks like another
+    static constexpr std::string_view kLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const std::string random = control_.NewToken();
+    const auto nibble = [&](size_t i) {
+        const char c = i < random.size() ? random[i] : '0';
+        return static_cast<unsigned>(c >= 'a' ? c - 'a' + 10 : c - '0') & 15u;
+    };
+    room_.code.clear();
+    for (size_t i = 0; i < 8; i++) room_.code += kLetters[(nibble(2 * i) << 4 | nibble(2 * i + 1)) & 31u];
+    if (room_.secret.empty()) room_.secret = control_.NewToken();
+    Touch();
+}
+
+OnlineState Party::Online() {
+    if (room_.code.empty()) NewCode();
+    OnlineState out;
+    out.room = room_;
+    out.position_ms = was_in_song_ ? game_.position_ms : -1;
+    out.moving = was_in_song_ && !game_.paused && game_.position_ms >= 0;
+    out.revision = Revision();
+    out.songs = catalog_id_;
+    // a phone here, for when the internet goes
+    const std::string head = std::string("{\"host_in\":") + Bool(HostIn()) + ",\"catalog\":" + JsonString(catalog_id_) +
+                             ",\"local\":" + JsonString(game_.url) + ",";
+    const std::vector<int> order = queue_.Order();
+    GameView game = game_;
+    game.score = 0;
+    out.shared = head + CommonJson(game, order, nullptr, kGuestHistory) + "}";
+    game.position_ms = game.position_ms < 0 ? -1 : 0;
+    out.key = head + CommonJson(game, order, nullptr, kGuestHistory) + "}";
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> Party::OnlineGuests() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    const std::vector<int> order = queue_.Order();
+    for (const Guest& g : queue_.Guests()) {
+        if (g.token.empty()) continue;
+        std::string mine = "{\"me\":" + MeJson(g) + ",\"yields\":[";
+        const auto yields = queue_.Yielding(g.id, order);
+        bool first = true;
+        for (size_t i = 0; i < order.size(); i++) {
+            for (size_t p = 0; p < kParts; p++) {
+                if (!yields[i][p]) continue;
+                mine += (first ? "[" : ",[") + std::to_string(order[i]) + "," + JsonString(PartName(static_cast<Part>(p))) + "]";
+                first = false;
+            }
+        }
+        out.emplace_back(g.token, mine + "]}");
+    }
+    return out;
 }
 
 // ---- saved between runs
@@ -927,7 +1019,7 @@ std::string Party::Save() const {
                       ",\"drop_idle\":" + std::to_string(settings_.drop_idle_s) + "," + ScreenJson(settings_.screen) + "},\"pin\":" + JsonString(pin_) +
                       ",\"hosts\":[";
     for (size_t i = 0; i < hosts_.size(); i++) out += (i ? "," : "") + JsonString(hosts_[i]);
-    return out + "]}";
+    return out + "],\"online\":{\"code\":" + JsonString(room_.code) + ",\"secret\":" + JsonString(room_.secret) + "}}";
 }
 
 bool Party::Load(std::string_view text, bool same_party) {
@@ -955,6 +1047,9 @@ bool Party::Load(std::string_view text, bool same_party) {
         std::clamp(static_cast<int>(s["spot"].Number(1)), 0, kScreenSpots - 1));
     settings_.screen.size = std::clamp(static_cast<int>(s["spot_size"].Number(1)), 0, 2);
     if (!same_party) queue_.StartOver();
+    room_ = {};
+    if (same_party) room_ = {(*v)["online"]["code"].Text(), (*v)["online"]["secret"].Text()};
+    if (room_.code.size() != 8 || room_.secret.empty()) room_ = {};
     pin_ = (*v)["pin"].Text();
     hosts_.clear();
     // another night's hosts sign in again

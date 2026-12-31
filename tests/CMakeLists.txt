@@ -181,6 +181,7 @@ add_executable(band3_tests
     menu_lock_test.cpp
     autopilot_test.cpp
     party_api_test.cpp
+    party_relay_test.cpp
     band_picks_test.cpp
     pc_text_test.cpp
     online_test.cpp
@@ -339,6 +340,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Party/band_picks.cpp
     ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Party/party_screen.cpp
+    ${BAND3_ROOT}/src/Party/party_relay.cpp
     ${BAND3_ROOT}/src/Game/song_id.cpp
     ${BAND3_ROOT}/src/Game/song_id_list.cpp
     ${BAND3_ROOT}/src/Input/gamepad_guitar.cpp
@@ -567,6 +569,7 @@ add_executable(band3_party_sim
     ${BAND3_ROOT}/src/Party/band_picks.cpp
     ${BAND3_ROOT}/src/Party/party_api.cpp
     ${BAND3_ROOT}/src/Party/party_screen.cpp
+    ${BAND3_ROOT}/src/Party/party_relay.cpp
     ${BAND3_ROOT}/src/Net/http_request.cpp
     ${BAND3_ROOT}/src/Net/json.cpp
     ${BAND3_ROOT}/src/Net/album_art.cpp
@@ -576,6 +579,13 @@ add_executable(band3_party_sim
     ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
 )
 target_include_directories(band3_party_sim PRIVATE ${BAND3_ROOT})
+# with the page online too, on a band3-party
+find_package(Threads REQUIRED)
+target_sources(band3_party_sim PRIVATE ${BAND3_ROOT}/src/Net/web_client.cpp)
+target_link_libraries(band3_party_sim PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(band3_party_sim PRIVATE winhttp)
+endif()
 
 if(MSVC)
     target_compile_options(band3_tests PRIVATE /W4)

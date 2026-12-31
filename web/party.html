@@ -23,6 +23,14 @@
 </header>
 <main>
   <div id="offline" class="note bad" role="status" hidden></div>
+  <form id="which" class="panel" hidden>
+    <h1 id="which-title">Party code</h1>
+    <p id="which-text" class="muted">It's on the TV, under the QR code.</p>
+    <div class="row">
+      <input id="which-code" class="grow" type="text" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Party code" required>
+      <button>Go</button>
+    </div>
+  </form>
   <form id="join" class="panel" hidden>
     <h1>What's your name?</h1>
     <p class="muted">Pick songs and sign up to play. Your name shows in the queue.</p>
@@ -47,6 +55,7 @@
     </section>
     <section id="tab-songs" hidden></section>
   </div>
+  <p id="privacy" class="muted" hidden>Your name and picks pass through band3's server and are deleted when the party ends.</p>
 </main>
 <script src="/party/shared.js"></script>
 <script>
@@ -93,8 +102,29 @@ $("name").onclick = () => sheet((d, close) => {
   d.append(form);
 });
 
+// on the server, which party
+$("privacy").hidden = !ONLINE;
+$("which").onsubmit = (e) => {
+  e.preventDefault();
+  const typed = $("which-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (/^[A-HJ-NP-Z2-9]{8}$/.test(typed)) location.href = "/p/" + typed;
+  else toast("A party code is 8 letters and digits, with no I, O, 0 or 1.");
+};
+onOver = () => {
+  for (const id of ["top", "join", "party", "offline"]) $(id).hidden = true;
+  if (upOpen) upOpen.dialog.close();
+  state = null;
+  if (alerts.on) alerts.stop();
+  $("which").hidden = false;
+  if (!code) return;
+  $("which-title").textContent = "No party here";
+  $("which-text").textContent = "The party is over, or its code has changed. The code for one that's on is on the TV, under the QR code.";
+};
+
 // ---- the queue
 
+// signing up and adding songs: not while the host has yet to let you in
+const canAsk = () => state.rules.open && !state.me.waiting;
 const mineIn = (entry) => entry.slots.filter((s) => s.guest === state.me.id).map((s) => s.part);
 const names = (parts) => parts.map((p) => PART_NAMES[p].toLowerCase()).join(" and ");
 
@@ -127,10 +157,10 @@ function slotChip(entry, slot) {
   const me = state.me.id;
   if (slot.guest === me) return chip(slot.part, "You", "mine", () => mySlotSheet(entry, slot), slot.difficulty);
   if (!slot.guest) {
-    return state.rules.open ? chip(slot.part, "Sign up", "free", () => signUp(entry, slot.part))
+    return canAsk() ? chip(slot.part, "Sign up", "free", () => signUp(entry, slot.part))
                             : chip(slot.part, "Free");
   }
-  if (slot.yields) {
+  if (slot.yields && canAsk()) {
     return chip(slot.part, slot.name, "yields", () => confirmSheet(
         "Take " + PART_NAMES[slot.part].toLowerCase() + " from " + slot.name + "?",
         slot.name + " already plays it on an earlier song.", "Take spot",
@@ -164,7 +194,7 @@ function drawQueue() {
   const wait = waits();
   $("queue").replaceChildren(...state.queue.map((e, i) => drawEntry(e, i, wait[i])));
   $("empty").hidden = state.queue.length > 0;
-  $("first").hidden = !state.rules.open;
+  $("first").hidden = !canAsk();
   $("queue-title").hidden = !state.queue.length;
 
   // your next song
@@ -414,8 +444,8 @@ function songSheet(song, another) {
         close();
         show("queue");
       });
-      add.disabled = !state.rules.open;
-      if (!state.rules.open) d.append(el("p", "muted", "The host has closed the queue."));
+      add.disabled = !canAsk();
+      if (!canAsk()) d.append(el("p", "muted", state.me.waiting ? "You can add songs once the host lets you in." : "The host has closed the queue."));
       actions.append(add, ...again, button("Cancel", "plain", close));
     }
     d.append(actions);
@@ -431,11 +461,13 @@ onState = () => {
   $("party").hidden = $("top").hidden = !me;
   if (!me) return;
   $("name").textContent = me.name;
-  const notes = JSON.stringify([me.notes, me.blocked, state.rules.open, state.host_in]);
+  const notes = JSON.stringify([me.notes, me.blocked, me.waiting, state.rules.open, state.host_in, state.away]);
   if (notes !== notesDrawn) {
     notesDrawn = notes;
     $("notes").replaceChildren();
     if (me.blocked) $("notes").append(el("div", "note bad", "The host removed you from the queue."));
+    else if (me.waiting) $("notes").append(el("div", "note", "The host has to let you in. Look around meanwhile."));
+    if (state.away) $("notes").append(el("div", "note", "The game isn't running right now. Your place in the queue is kept for a while."));
     if (!state.host_in) $("notes").append(el("div", "note", "The party hasn't started yet. Pick your songs now, and they'll play once the host signs in."));
     if (!state.rules.open) $("notes").append(el("div", "note", "The host has closed the queue. You can't add songs or sign up right now."));
     for (const [i, text] of me.notes.entries()) {
@@ -452,9 +484,20 @@ onState = () => {
   search.update();
   loadSongs().then((fresh) => { if (fresh) search.update(); });
 };
-onOffline = (count, off) => {
+onOffline = (count, off, why) => {
   $("offline").hidden = count < 2;
-  $("offline").textContent = off ? "The host turned off the queue." : "Can't reach the game. Check that you're on the same Wi-Fi. Reconnecting…";
+  if (!ONLINE) {
+    $("offline").textContent = off ? "The host turned off the queue." : "Can't reach the game. Check that you're on the same Wi-Fi. Reconnecting…";
+    return;
+  }
+  const said = el("div", "", why || "Can't reach the party. Reconnecting…");
+  $("offline").replaceChildren(said);
+  if (state && state.local) {
+    const link = el("a", "", "Open the page on the party's Wi-Fi");
+    // the same guest there
+    link.href = state.local + "#me=" + kept.get("me");
+    said.append(el("br"), link);
+  }
 };
 follow();
 alerts.start();  // a browser that knows the page may not need a tap

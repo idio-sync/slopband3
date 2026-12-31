@@ -128,7 +128,16 @@ std::string Queue::CleanName(std::string_view name, size_t max) {
     return out;
 }
 
-std::string Queue::Join(std::string_view name, const std::string& token, const std::string& client, int& id) {
+void Queue::Accept(int guest) {
+    for (Guest& g : guests_) {
+        if (!g.waiting || (guest && g.id != guest)) continue;
+        g.waiting = false;
+        Touch();
+    }
+}
+
+std::string Queue::Join(std::string_view name, const std::string& token, const std::string& client, int& id,
+                        bool waits) {
     const std::string clean = CleanName(name);
     if (clean.empty()) return "Enter a name first";
     size_t here = 0;
@@ -157,6 +166,7 @@ std::string Queue::Join(std::string_view name, const std::string& token, const s
     guest.name = clean;
     guest.token = token;
     guest.client = client;
+    guest.waiting = waits;
     id = guest.id;
     guests_.push_back(std::move(guest));
     Touch();
@@ -647,7 +657,8 @@ std::string Queue::ToJson() const {
     out += std::string(",\"rules\":{\"open\":") + Bool(rules.open) + ",\"fair\":" + Bool(rules.fair) +
            ",\"max_requests\":" + std::to_string(rules.max_requests) +
            ",\"max_signups\":" + std::to_string(rules.max_signups) + ",\"repeats\":" + Bool(rules.repeats) +
-           ",\"parts\":" + std::to_string(rules.parts) + ",\"max_players\":" + std::to_string(rules.max_players) + "}";
+           ",\"parts\":" + std::to_string(rules.parts) + ",\"max_players\":" + std::to_string(rules.max_players) +
+           ",\"approve\":" + Bool(rules.approve) + "}";
     out += ",\"guests\":[";
     for (size_t i = 0; i < guests_.size(); i++) {
         const Guest& g = guests_[i];
@@ -655,7 +666,7 @@ std::string Queue::ToJson() const {
         out += "{\"id\":" + std::to_string(g.id) + ",\"name\":" + http::JsonString(g.name) +
                ",\"token\":" + http::JsonString(g.token) + ",\"client\":" + http::JsonString(g.client) +
                ",\"last_turn\":" + std::to_string(g.last_turn) + ",\"played\":" + std::to_string(g.played) +
-               ",\"blocked\":" + Bool(g.blocked) + ",\"difficulty\":[";
+               ",\"blocked\":" + Bool(g.blocked) + ",\"waiting\":" + Bool(g.waiting) + ",\"difficulty\":[";
         for (size_t p = 0; p < kParts; p++) out += (p ? "," : "") + std::to_string(g.difficulty[p]);
         out += "]}";
     }
@@ -682,6 +693,7 @@ bool Queue::FromJson(std::string_view text) {
     q.rules.repeats = r["repeats"].Bool(true);
     q.rules.parts = static_cast<uint8_t>(Int(r["parts"], kAllParts) & kAllParts);
     q.rules.max_players = std::clamp(Int(r["max_players"], 4), 1, 4);
+    q.rules.approve = r["approve"].Bool();
     q.turns_ = Int64((*v)["turns"]);
     q.host_turn_ = Int64((*v)["host_turn"]);
     int top_guest = 0, top_entry = 0;
@@ -694,6 +706,7 @@ bool Queue::FromJson(std::string_view text) {
         guest.last_turn = Int64(g["last_turn"]);
         guest.played = Int(g["played"]);
         guest.blocked = g["blocked"].Bool();
+        guest.waiting = g["waiting"].Bool();
         ReadDifficulties(g["difficulty"], [&](size_t i, int8_t d) { guest.difficulty[i] = d; });
         if (guest.id <= 0 || guest.name.empty() || q.Find(guest.id)) continue;
         top_guest = std::max(top_guest, guest.id);

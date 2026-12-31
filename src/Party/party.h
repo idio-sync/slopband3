@@ -23,12 +23,12 @@ void Stop();
 // party_queue is on, with the web server there to serve it
 bool On();
 
-// POST /party/api's reply
-std::string Api(std::string_view body, const std::string& client);
+// POST /party/api's reply. `online`: a guest's, by way of band3's server.
+std::string Api(std::string_view body, const std::string& client, bool online = false);
 // GET /party/songs'
 std::shared_ptr<const std::string> SongsJson();
-// GET /party/qr.svg's: the guests' page's address as a QR code; empty when no
-// phone can reach it
+// GET /party/qr.svg's: the guests' page's address as a QR code, online while
+// that works (party_relay.h); empty when no phone can reach it
 std::string QrSvg();
 
 // what the game's screen shows now, for party_screen_dialog.h; null for nothing

@@ -62,6 +62,8 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 |---|---|---|---|
 | `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
 | `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
+| `party_online`<br>Let guests join over the internet | `false` | `true`, `false` | Have the party queue's guest page on band3's server too (party_online_server), so guests can open it from anywhere, without the Wi-Fi's password. Their names, their requests and the song list pass through the server while the party runs. The host's page stays on the PC's own network |
+| `party_online_token`<br>Online access key | *(empty)* | text | The access key for party_online, for a server that isn't open to everyone. band3 never writes it to its log |
 | `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
 | `party_hidden_items`<br>Party mode items | `career;training;play_a_show;music_store;options;quit;pc_menu` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
 
@@ -713,6 +715,12 @@ Behind Advanced's **Developer settings** and its warning. Internal band3 setting
 | `vr_window_max_squeeze` | `2` | `0` to `20` | With vr, during songs: how much the game camera's window may flatten a narrow shot's depth to fill it. A shot narrower than that allows (a close-up) fills only the middle of the window instead, dark around it, its depth flattened this many times at most. 0 fills the window at any shot. Menus always fill it. Takes effect at once |
 | `vr_window_quads` | `false` | `true`, `false` | With vr: the dark around the game camera's window, and the fade at each cut, as the headset compositor's layers over the eyes' picture, as before the 3D track, to compare. Off, the eyes draw them under the track, which can then reach past the window's edge and doesn't fade at cuts. Takes effect at once |
 | `vr_world_scale` | `1` | `0.1` to `100` | With vr: how much smaller the venue looks than life size, so a head's movement goes this many times as far in it. 1 = life size |
+
+### Party
+
+| Setting | Default | Takes | What it does |
+|---|---|---|---|
+| `party_online_server` | `https://rockband.idiosynchronic.com/p` | text | The band3-party server that has the guests' page for party_online: its https address, to which band3 adds the party's code |
 
 ### Scrobbling
 

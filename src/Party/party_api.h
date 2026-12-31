@@ -72,8 +72,33 @@ struct GameView {
     bool muted = false;
     std::string venue;
     std::vector<std::string> venues;  // the choices
-    std::string url;  // where a phone opens the guests' page; empty when none can
+    std::string url;  // where a phone here opens the guests' page; empty when none can
     double idle_s = 1e9;  // since anyone pressed anything
+};
+
+// The guests' page online (party_relay.h): the party's place on band3's server
+struct OnlineRoom {
+    std::string code;    // 8 letters and digits, the end of its address
+    std::string secret;  // proves the party is this band3's
+    bool operator==(const OnlineRoom&) const = default;
+};
+// how that's going, for the host's page
+struct OnlineStatus {
+    bool on = false;
+    bool connected = false;
+    int phones = 0;       // with the page open
+    std::string url;      // its address
+    std::string problem;  // why it isn't connected
+};
+// what the server passes on to phones
+struct OnlineState {
+    OnlineRoom room;
+    std::string shared;  // what every page shows
+    std::string key;     // the same without how far the song is: when this changes, it's news
+    int32_t position_ms = -1;
+    bool moving = false;  // the song is playing, so its position goes on by itself
+    uint64_t revision = 0;  // OnlineGuests has changed when this has
+    std::string songs;      // the song list's ID; empty with none
 };
 
 class Party {
@@ -96,6 +121,8 @@ public:
         virtual bool SetVenue(const std::string& venue) = 0;
         // 128 random bits as hex
         virtual std::string NewToken() = 0;
+        // party_online, kept in the settings
+        virtual void SetOnline(bool on) = 0;
         // a banner on the game's screen
         virtual void Announce(const std::string& title, const std::string& line, const std::string& detail) = 0;
     };
@@ -123,7 +150,18 @@ public:
 
     // POST /party/api: `body` as sent, from the address `client`. Always JSON:
     // {"ok":true,...} or {"ok":false,"error":"..."}, and the state either way.
-    std::string Call(std::string_view body, const std::string& client, int64_t unix_now, Clock::time_point now);
+    // `online`: from a phone somewhere else, by way of the server, with `client`
+    // its phone's ID. It can only ever be a guest's, and the state isn't sent.
+    std::string Call(std::string_view body, const std::string& client, int64_t unix_now, Clock::time_point now,
+                     bool online = false);
+
+    // The guests' page online. A room is made the first time it's asked for.
+    OnlineState Online();
+    // each guest's own part of the page, by their phone's token
+    std::vector<std::pair<std::string, std::string>> OnlineGuests() const;
+    void SetOnlineStatus(OnlineStatus status) { online_ = std::move(status); }
+    // where a phone opens the guests' page: online while that works
+    const std::string& GuestUrl() const { return online_.connected ? online_.url : game_.url; }
 
     // Often, with the game as it is: follows which song plays, runs the
     // autopilot, starts the next song when it's set to
@@ -157,6 +195,11 @@ private:
     std::string GuestCall(std::string_view what, const CallArgs& args, int guest);
     std::string Login(std::string_view pin, const std::string& client, Clock::time_point now, std::string& token);
     std::string StateJson(const Caller& caller, Clock::time_point now) const;
+    // the rules, the game, the queue and what's been played
+    std::string CommonJson(const GameView& game, const std::vector<int>& order,
+                           const std::vector<std::array<bool, kParts>>* yields, size_t history) const;
+    std::string MeJson(const Guest& me) const;
+    void NewCode();
     // `yields`: the parts the caller may take from whoever has them; null for none
     std::string EntryState(const Entry& entry, const std::array<bool, kParts>* yields) const;
     std::string StartEntry(int entry, Clock::time_point now);
@@ -198,6 +241,9 @@ private:
     std::unordered_map<std::string, size_t> by_shortname_;
     std::shared_ptr<const std::string> catalog_json_ = std::make_shared<const std::string>("{\"version\":0,\"songs\":[]}");
     int catalog_version_ = 0;
+    std::string catalog_id_;  // the same for the same songs, whatever the version
+    OnlineRoom room_;
+    OnlineStatus online_;
     uint64_t revision_ = 1;
 
     struct Misses {

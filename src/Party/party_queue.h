@@ -53,6 +53,7 @@ struct Rules {
     bool repeats = true;    // a song already played can be asked for again
     uint8_t parts = kAllParts;  // the instruments there are to play
     int max_players = 4;    // the game's band: vocals count once however many sing
+    bool approve = false;   // someone new over the internet waits for the host
 };
 
 struct Guest {
@@ -63,6 +64,7 @@ struct Guest {
     int64_t last_turn = 0;  // when a song of theirs last came up (the queue's turn count); 0 never
     int played = 0;       // songs they've played on
     bool blocked = false;
+    bool waiting = false;  // for the host to let them in (Rules::approve)
     // what they last chose for each instrument (the harmonies share the lead's)
     std::array<int8_t, kParts> difficulty{-1, -1, -1, -1, -1, -1, -1};
     std::vector<std::string> notes;  // what changed for them, until their phone has shown it
@@ -110,8 +112,11 @@ public:
     static std::string CleanName(std::string_view name, size_t max = kMaxName);
     // From the page, a name whose guest has no phone, or that was entered at the
     // same address, is taken up again with what it has in the queue. An address
-    // the host blocked someone at is refused.
-    std::string Join(std::string_view name, const std::string& token, const std::string& client, int& id);
+    // the host blocked someone at is refused. `waits`: someone new has to be let in.
+    std::string Join(std::string_view name, const std::string& token, const std::string& client, int& id,
+                     bool waits = false);
+    // the host lets them in; 0 for everyone who's waiting
+    void Accept(int guest);
     // the guest's phone gives up their name, for them to enter on another
     void Release(int guest);
     // where their phone is now

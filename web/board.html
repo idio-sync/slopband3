@@ -102,7 +102,7 @@ onState = () => {
     url = g.url;
     $("join").hidden = !url;
     $("qr").src = "/party/qr.svg?u=" + encodeURIComponent(url);
-    $("url").textContent = url.replace(/^http:\/\//, "").replace(/\/$/, "");
+    $("url").textContent = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   }
 };
 follow();

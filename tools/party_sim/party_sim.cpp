@@ -6,19 +6,25 @@
 //   {"songs":true}                           /party/songs' reply
 //   {"qr":"http://..."}                      {"svg":"..."}
 //   {"tick":true}                            lets time pass; answers {}
-// The arguments: how long a song and its results are, in seconds (60 and 10).
+// The arguments: how long a song and its results are, in seconds (60 and 10),
+// and for the guests' page online, a band3-party's address and its key.
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
+#include <mutex>
 #include <random>
 #include <string>
+#include <thread>
 #include "src/Net/http_request.h"
 #include "src/Net/json.h"
 #include "src/Net/song_pick_qr_model.h"
+#include "src/Net/web_client.h"
 #include "src/Party/party_api.h"
+#include "src/Party/party_relay.h"
 
 using namespace band3;
 using namespace band3::party_queue;
@@ -62,11 +68,16 @@ public:
     void Pause() override { paused_ = true; }
     void Resume() override { paused_ = false; }
     void SetVolume(int percent) override { volume_ = percent; }
+    void SetOnline(bool on) override { online = on; }
+    std::atomic<bool> online{true};
     void SetMuted(bool muted) override { muted_ = muted; }
     bool SetVenue(const std::string& venue) override { return venue_ = venue, true; }
     std::string NewToken() override {
+        static constexpr char kHex[] = "0123456789abcdef";
         std::random_device random;
-        return std::to_string(random()) + std::to_string(random()) + std::to_string(random());
+        std::string out;
+        for (int i = 0; i < 32; i++) out += kHex[random() & 15];
+        return out;
     }
     void Announce(const std::string& title, const std::string& line, const std::string& detail) override {
         std::cerr << "[banner] " << title << " | " << line << " | " << detail << "\n";
@@ -167,10 +178,38 @@ int main(int argc, char** argv) {
     party.SetPin("1234");
     party.SetCatalog(Songs());
     std::string url;
+    std::mutex mutex;  // the party's, with the page online
+    Relay relay({
+        .send = [](const std::string& to, const Relay::Request& r) {
+            const web::Reply a = web::Send({.method = "POST", .url = to, .headers = r.headers, .body = r.body, .timeout_ms = r.timeout_ms});
+            return Relay::Answer{a.status, a.body, a.error};
+        },
+        .config = [&] { return Relay::Config{argc > 3 && game.online, argc > 3 ? argv[3] : "", argc > 4 ? argv[4] : ""}; },
+        .state = [&] { std::lock_guard lock(mutex); return party.Online(); },
+        .guests = [&] { std::lock_guard lock(mutex); return party.OnlineGuests(); },
+        .songs = [&] { std::lock_guard lock(mutex); return party.CatalogJson(); },
+        .call = [&](const std::string& body, const std::string& device) {
+            std::lock_guard lock(mutex);
+            return party.Call(body, device, std::time(nullptr), Clock::now(), true);
+        },
+    });
+    if (argc > 3) {
+        // until the process ends
+        std::thread([&] { while (true) std::this_thread::sleep_for(relay.Calls()); }).detach();
+        std::thread([&] {
+            while (true) {
+                relay.States(Relay::Clock::now());
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            }
+        }).detach();
+    }
     Clock::time_point last = Clock::now();
     std::string line;
     while (std::getline(std::cin, line)) {
         const auto now = Clock::now();
+        const OnlineStatus online = relay.Status(now);
+        std::unique_lock lock(mutex);
+        party.SetOnlineStatus(online);
         game.Pass(std::chrono::duration<double>(now - last).count());
         last = now;
         party.Tick(game.View(url), game, std::time(nullptr), now);
@@ -179,12 +218,15 @@ int main(int argc, char** argv) {
         if (in && !(*in)["qr"].Text().empty()) {
             url = (*in)["qr"].Text();
             const auto code = song_pick_qr::Encode(url, song_pick_qr::kQuiet);
-            out = "{\"svg\":" + http::JsonString(code ? song_pick_qr::Svg(*code) : "") + "}";
+            out = "{\"online\":" + http::JsonString(online.connected ? online.url : "") + ",\"svg\":" + http::JsonString(code ? song_pick_qr::Svg(*code) : "") + "}";
         } else if (in && (*in)["songs"].Bool()) {
             out = *party.CatalogJson();
         } else if (in && (*in)["body"].IsString()) {
             out = party.Call((*in)["body"].Text(), (*in)["client"].Text(), std::time(nullptr), now);
         }
+        lock.unlock();
         std::cout << out << std::endl;
     }
+    // not by way of main's end, with the threads using what's here
+    std::_Exit(0);
 }
