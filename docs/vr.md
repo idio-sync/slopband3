@@ -4,9 +4,9 @@ band3 can show Rock Band 3 in a VR headset through OpenXR, on Windows. You see t
 the track as a 3D highway in front of you, and the HUD and menus on panels around it. You play
 with your instruments as usual; the headset only changes what you see.
 
-It has been played on a Steam Frame through SteamVR only. Other headsets and OpenXR runtimes
-should work but are untested. It's still experimental: expect rough edges (see [Known
-issues](#known-issues)).
+Tested only on a Steam Frame with SteamVR. Other headsets and OpenXR runtimes should work, but
+haven't been tested yet. VR is still experimental -- expect rough edges (see
+[Known issues](#known-issues)).
 
 For contributors: the VR parts of the [native renderer's internals](dev/native-renderer-internals.md).
 
@@ -43,13 +43,12 @@ takes effect at once.
 - **On stage**: among the band, facing the audience.
 - **Behind the crowd** (`venue`): behind and above the audience.
 
-The last three are found in each song's venue from where the band and the crowd are, and stay
-put whatever the game's camera does. They draw the whole band and every crowd at once, which
-costs much more (see [Performance](#performance)). The band members stay on their spots at camera
-cuts instead of jumping to each shot's marks (**`vr_hold_band`**), and crowd members right next
-to you aren't drawn so you don't stand inside one (**`vr_crowd_clear`**).
-**`vr_viewpoint_offset`** moves the spot, as `right,ahead,up` in metres and an optional turn in
-degrees, e.g. `1,-0.5,0.3,15`.
+The last three place you at a fixed spot in each song's venue regardless of camera cuts. They draw
+the whole band and crowd at once, which costs more GPU time (see [Performance](#performance)).
+Band members stay on their marks across camera cuts (**`vr_hold_band`**), and crowd members right
+next to you are hidden so you don't stand inside one (**`vr_crowd_clear`**).
+**`vr_viewpoint_offset`** shifts your position as `right,ahead,up` in meters plus an optional yaw
+in degrees (e.g., `1,-0.5,0.3,15`).
 
 Menus and loading screens are always seen through the game camera's window.
 
@@ -114,4 +113,4 @@ went, at most once a second.
 - No motion controllers: use your instruments or a controller as without VR.
 - Windows only.
 
-Please [report](settings.md#pause-menu-and-in-game-settings) anything else you find.
+Please [report](settings.md#reporting-a-bug) anything else you find.

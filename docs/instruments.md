@@ -142,10 +142,10 @@ restart):
 - PDP Riffmaster and CRKD Gibson SG, in PS4 or PS5 mode
 - CRKD guitars in PS3 mode (P3 or LM on the switch)
 
-They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected instruments** tab shows each
-one's raw reports next to what the game receives; if one misbehaves, press **Save a 5
-second capture** while playing the part that goes wrong, and include the file it writes
-to `logs/` (next to the executable) with the report.
+They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected
+instruments** tab shows each one's raw reports next to what the game receives; if one misbehaves,
+press **Save 5-second capture** while playing the part that goes wrong, and include the file it
+writes to `logs/` (next to the executable) with your report.
 
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
@@ -179,9 +179,9 @@ On Windows, the same `hid_instruments` setting also plays Rock Band 4's Xbox One
 
 They show up as Xbox 360 instruments, each as its own player, in the Instrument Lab's
 **Connected instruments** tab like the dongles. These haven't been tried on hardware yet: if
-you have one, send a **Save a 5 second capture** of each fret, strum, the whammy, tilt and
-pickup switch (or each pad, cymbal and pedal), with what went wrong. Drum velocity is the least
-certain part.
+you have one, send a **Save 5-second capture** of each fret, strum, the whammy, tilt, and
+pickup switch (or each pad, cymbal, and pedal), along with what went wrong. Drum velocity is the
+least certain part.
 
 ## MIDI drum kits
 
@@ -471,13 +471,13 @@ turn it is. The part's audio follows the player whose turn it is.
 - No unisons: in Tug of War only one player has notes at a time, so the song's unison phrases
   are ordinary overdrive phrases, each player earning overdrive from their own part of one.
 
-The **meter** (the gauge between the highways) starts in the centre. The gold text above it
+The **meter** (the gauge between the highways) starts in the center. The gold text above it
 says which turn this is, the gem of the player whose turn it is pulses, and PLAYING blinks by
 their name. After each turn it swings toward
 whoever did better, comparing the share of their turn's notes the player hit with the other
 player's share in the turn before: the bigger the gap, the further it moves, a quarter of the
 way to the end for a 100% turn after a 0% one. When the song ends, the player it leans toward
-wins; dead centre is a draw. There's no knockout: however far it goes, the song plays to the
+wins; dead center is a draw. There's no knockout: however far it goes, the song plays to the
 end. The results screen also says where the meter ended ("The meter ended toward Player 1:
 75%").
 

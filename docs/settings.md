@@ -285,8 +285,8 @@ without calibrating again:
 3. Do the same for each of the others. To switch, pick a preset and **Use**.
 
 - The screen shows the game's audio and video lag now and which preset has the same numbers. If
-  you calibrate again, the preset keeps its old numbers until you pick it and **Update to current
-  numbers**. **Rename** and **Delete** are there too.
+  you calibrate again, the preset keeps its old numbers until you pick it and **Update with current
+  calibration**. **Rename** and **Delete** are there too.
 - In the menus a preset applies at once. During a song, paused or not, it applies when the song
   is over. The game saves it as it saves its own calibration, so it's still there next time.
 - A preset remembers the audio device, the display and whether **Play on CRT TV** was on when you
@@ -540,7 +540,7 @@ once they're converted. Your own files aren't changed or moved.
   song is over.
 - Songs you already have are left out, and so is another version of a song you have.
 - A folder with more than 50 songs or 5 GB, or a whole drive, is asked about first: band3 can use
-  the folder where it is (from its next start) or copy the songs.
+  the folder in place (starting next launch) or copy the songs.
 - Songs dropped from one of your song folders are taken in where they are.
 - Extract `.rar` and `.7z` files first. PS3 and Wii songs don't work.
 - If nothing happens when you drop files on Windows, band3 may be running as administrator:
@@ -672,42 +672,43 @@ finding videos.
   verified channel titled just "<artist> - <title>" (only when its sound can be matched with the
   song's). The artist's own "official video" goes before one YouTube Music lists on a channel
   that's neither the artist's nor verified. Otherwise the song is marked
-  **No official video**, with its candidates and why each was passed over: **Use this one** or
-  **Search again**. One whose official video couldn't be downloaded is marked **Failed**
-  instead, and tried again by the next search for many songs; with the network down or the disk
-  full, the search pauses at that song.
-- **Choosing:** **Choose a result** lists the likeliest, with each one's length against the
-  song's (Y opens its page). Or **Paste a link** to any video yt-dlp fetches, or **Choose a
-  file**. A video you choose is kept: searches for many songs never replace it.
-- **Many at once:** **Find videos for every song** finds them for the songs without a video, one
-  at a time in the background, after saying how much it will download (about 90 MB a song at
-  1080p). It pauses while a song's drive (an SD card) isn't there. `music_video_ytdlp_args` adds
-  yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to sign in
-  for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
+  **No official video**, with its candidates and why each was passed over: **Choose from results**
+  or **Search again**. One whose official video couldn't be downloaded is marked **Failed**
+  instead, and tried again by the next batch search; with the network down or the disk full, the
+  search pauses at that song.
+- **Choosing:** **Choose from results** lists the top matches with each video's length compared to
+  the song (Y opens it in your browser). Or **Paste URL** for any video yt-dlp supports, or
+  **Choose file**. Manually chosen videos are kept: batch searches never replace them.
+- **Many at once:** **Find missing videos** finds videos for songs without one, one at a time in
+  the background, after showing an estimated download size (about 90 MB per song at 1080p). It
+  pauses if a song's drive (such as an SD card) isn't connected. `music_video_ytdlp_args` adds
+  yt-dlp options, such as `--cookies-from-browser firefox` for videos that require sign-in. Each
+  song's status is kept in `band3_music_videos.json` in the user data folder.
 - **Videos downloaded earlier** are checked against YouTube Music in the background while the
-  launcher is open, and one that isn't the official video is flagged.
-- **A video whose sound isn't the song's** is flagged too. A song whose audio band3 can't read
-  has its video taken without that check, so it's made once the song has played for a minute or
-  more. Videos you chose, and ones with an offset set, aren't flagged.
-- **Flagged videos** have a yellow dot, and **Show** > **Flagged** lists them. Each has **Find the
-  official video** (replaces it once one is found and synced) or **Keep it**.
+  launcher is open, and any that aren't the official video are flagged.
+- **A video whose audio doesn't match the song** is flagged too. If band3 can't read a song's
+  audio ahead of time, it checks once the song has played for at least a minute. Manually chosen
+  videos and ones with a manual offset aren't flagged.
+- **Flagged videos** have a yellow dot, and **Show** > **Flagged** lists them. Each offers **Find
+  official video** (replaces it once found and synced) or **Keep current**.
 
 ### Music Videos screen
 
 Open it from the launcher's menu, or Settings > Music Videos (in game too). Each song shows its
-video's state and resolution, and the panel shows the picked song's thumbnail and offset. LB and
-RB jump by letter, **Sort by** orders by title or artist, X finds a song's video and A opens its
-options (**Play it**, **Sync it again**, **Search for another**, **Choose a result**, **Paste a
-link**, **Choose a file**, **Delete it**).
+video status and resolution, and the right panel shows the selected song's thumbnail and offset.
+LB and RB jump by letter, **Sort by** orders by title or artist, X finds a song's video, and A
+opens its options (**Play video**, **Sync again**, **Search again**, **Choose from results**,
+**Paste URL**, **Choose file**, **Delete video**).
 
-**Show** filters the list: without or with a video, not synced, not sure, under 720p, to review,
-no official video, flagged, failed, and files named for no song (misnamed videos). Two of the
-filters add a row that works on the whole list:
+**Show** filters the list: no video, has video, not synced, not sure, under 720p, to review, no
+official video, flagged, failed, and unmatched files (misnamed videos). Two of the filters add a
+batch action row:
 
-- **Not synced:** **Sync every video not synced** matches each against its song's sound. No video is
-  downloaded again (only a video's sound, if the `.sync` folder's record of it is gone).
-- **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
-  keeping the old video until the new one's in. Videos you chose are left alone.
+- **Not synced:** **Sync unsynced videos** matches each video's audio against its song. Nothing is
+  re-downloaded (only audio if the `.sync` cache entry is missing).
+- **Under 720p:** **Find sharper copies** searches for higher-resolution uploads whose audio
+  matches, keeping the old video until the replacement is ready. Manually chosen videos are
+  skipped.
 
 ## Visualizers
 

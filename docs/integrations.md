@@ -1,7 +1,7 @@
 # Integrations
 
 band3 implements much of [RB3Enhanced](https://github.com/RBEnhanced/RB3Enhanced)'s
-behaviour natively, so tools and mods written for RB3E (including
+behavior natively, so tools and mods written for RB3E (including
 [Rock Band 3 Deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe)) work with it. This
 page covers Stage Kits, a CRT TV, Home Assistant, Discord, scrobbling, the web page and RB3E
 compatibility; online play is in [Playing online](online.md).
@@ -343,22 +343,21 @@ band3 has (in the background, the first time, then only new and changed ones) an
 kinds:
 
 - **Same file**: copies of one package, in two folders or under two names. band3 loads only
-  the first it finds; the rest only take up space. A copy that isn't the size of the one loaded
-  says **Another size**: look before setting it aside.
-- **Same song ID**: the game takes the first it loads (in the content folders' order, then by
-  file name) and silently leaves the rest out. The one it has is **In use**, the rest **Left
-  out**.
-- **Same shortname**, with different song IDs: the game has them all, but what finds a song by
-  its shortname, as **Select** does, finds only one. A custom song that takes a disc song's
+  the first it finds; the rest just take up disk space. A copy whose size differs from the loaded
+  one says **Different size**: check before setting it aside.
+- **Same song ID**: the game loads the first copy (in content folder order, then by file name) and
+  silently ignores the rest. The active copy says **In use**; the rest say **Unused**.
+- **Same shortname**, with different song IDs: all copies appear in game, but selecting by
+  shortname (as **Select** does here) only finds one. A custom song sharing a disc song's
   shortname shows here too.
-- **Same artist and title**: other charts of the same song, maybe, which the game has all of.
+- **Same artist and title**: likely different charts of the same song; all appear in game.
 
-**Set aside** takes a copy out without deleting it: at band3's next start the file is renamed
-to end in `.setaside`, which band3 passes over. Only single-song packages can be set aside
-(and **Same file** copies band3 already leaves out), never the game's own songs. **Set aside
-the left-out copies** does it for every copy already left out (not those of another size), so
-nothing changes in the game; setting aside the **In use** copy lets the next one take its
-place. What's set aside is listed at the end, with **Cancel** and **Put back**.
+**Set aside** disables a copy without deleting it: on next launch, band3 renames the file to end
+in `.setaside` and skips it. Only single-song packages can be set aside (plus unused **Same file**
+copies), never built-in game songs. **Set aside unused copies** handles every already-ignored copy
+at once (skipping any with a different size), so nothing changes in game; setting aside the **In
+use** copy lets the next copy load instead. Set-aside files are listed at the bottom with
+**Cancel** and **Restore**.
 
 ### RhythmVerse
 
@@ -467,7 +466,7 @@ before then expect 0. Until it's updated, Deluxe leaves its RB3E features off.
 
 band3 adds RB3E's six modifiers to the game's (Options → Modifiers, and Deluxe's menus), with
 or without **RB3E mode**: Black Background (no venue), Force HOPOs, Mirror Mode (green and
-orange, red and blue swapped), Gem Color Shuffle (gems drawn in random colours), Gem Shuffle
+orange, red, and blue swapped), Gem Color Shuffle (gems drawn in random colors), Gem Shuffle
 (each chord's lanes shuffled) and Double Bass (expert drums play the 2x bass pedal notes).
 
 - As with RB3E, keys on guitar is always unlocked, and the 8000-song limit and song blacklist

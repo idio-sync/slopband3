@@ -1,9 +1,9 @@
 # Native renderer
 
-band3's own renderer draws the game's picture with the game's own shaders and no emulated Xbox
-360 GPU. It's the default on Windows and on a Steam Deck. It's faster than the emulated GPU,
-draws at the window's resolution instead of the console's 720p, and fills ultrawide windows.
-It's checked pixel by pixel against the emulated GPU's picture.
+band3's native renderer runs the game's shaders directly with no Xbox 360 GPU emulation. It's the
+default on Windows and Steam Deck, runs faster than the emulated GPU, renders at your window
+resolution instead of 720p, and fills ultrawide windows. Output is verified pixel-by-pixel against
+the emulated GPU.
 
 For contributors: [internals](dev/native-renderer-internals.md) and
 [render checks](dev/render-checks.md).
@@ -22,8 +22,8 @@ For contributors: [internals](dev/native-renderer-internals.md) and
 Changing to or from Native restarts band3 at Play.
 
 **If the picture is wrong or band3 crashes,** try Emulated, and please
-[report it](settings.md#pause-menu-and-in-game-settings). A GPU hang under Native ends band3,
-and the next start suggests switching.
+[report it](settings.md#reporting-a-bug). A GPU hang under Native exits band3, and the next launch
+suggests switching.
 
 ### Which settings apply
 
@@ -37,11 +37,10 @@ In Settings > Display and Settings > Graphics:
 
 - **Picture shape** **Fill** (`native_fill_window`, the default): draws at the window's shape,
   with no black bars ([below](#filling-the-window)). **Keep 16:9** and **Stretch** don't.
-- **Render resolution** (`native_max_height` and `native_supersampling`): how many lines are
-  drawn. **Window's size** is the default. A number draws at most that many, and a taller
-  window's picture is scaled up. **1.5x** and **2x the window** draw the picture larger each way
-  and scale it down, which smooths the venue's and band's edges too; 2x is four times the GPU
-  work.
+- **Render resolution** (`native_max_height` and `native_supersampling`): vertical resolution.
+  **Window's size** is the default. Picking a lower cap scales the image up; **1.5x** and **2x the
+  window** supersample the scene and scale down to smooth venue and band edges (2x takes four times
+  the GPU work).
 - **Sharper upscaling (FSR)** (`native_fsr`, off): with a render resolution below the window's,
   scales the picture up with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then
   sharpening) rather than stretching it, for sharper edges and text. **FSR sharpening**
@@ -64,9 +63,10 @@ In Settings > Display and Settings > Graphics:
   game lights per vertex. The drum kits change most: cymbals get round, smooth highlights instead
   of triangular ones, and shells and stands get glints. Venues, the crowd and the band look the
   same. Not how the game looks.
-- **Sharper crowd** (`native_sharper_crowd`, off): draws the pictures the flat crowd is made of at
-  twice the game's size each way, so nearby crowd members stay sharp at 1440p, 4K and in VR. At
-  1080p and below, **Band and crowd detail** at **High** is nearly as good. Not how the game looks.
+- **Sharper crowd** (`native_sharper_crowd`, off): renders flat crowd sprites at twice the game's
+  resolution in each direction so nearby crowd members stay sharp at 1440p, 4K, and in VR. At
+  1080p and below, **Band and crowd detail** at **High** is nearly as good. Not original console
+  appearance.
 - **Smoother gradients** (`native_less_banding`, off): the venue drawn at 16 bits a channel
   and the picture dithered, for less banding in smoke, haze, glows and dark fades.
 - **Draw ahead** (`native_world_ahead_auto` and `native_world_ahead`, in Settings > Advanced):

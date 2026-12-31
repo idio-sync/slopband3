@@ -1,12 +1,12 @@
 # Android (experimental)
 
-band3 as an Android app, with the touch screen as the instrument: tap the notes where they reach
-the bottom of the highway. There's no strumming.
+band3 as an Android app with touch-screen controls: tap notes as they reach the bottom of the
+highway (no strumming).
 
-**Nobody has played it on a phone yet.** It builds, and the touch controls are unit tested, but
-how it runs, how fast, and how the taps feel are unknown. Expect to find problems.
+**Untested on a real phone so far.** The app compiles and the touch controls are unit-tested, but
+real-world performance and feel haven't been verified yet -- expect bugs.
 
-It needs a 64-bit ARM phone or tablet with Android 14 or newer and Vulkan.
+Requires a 64-bit ARM phone or tablet running Android 14 or newer with Vulkan support.
 
 ## Installing
 
@@ -73,10 +73,10 @@ the screen is, so pick that before joining the band. It always plays as player 1
 A phone's screen and Bluetooth sound both add delay, so calibrate in the game's own settings
 before judging the timing, and use the speaker or wired headphones.
 
-## Speed and picture
+## Performance and graphics
 
-These settings start lower than on a PC, to go easy on a phone's GPU, battery and heat. The frame
-rate cap is in Settings > Display, the rest in Settings > Graphics:
+These settings default lower on Android to save GPU, battery, and thermals. The frame rate cap is
+in Settings > Display; the rest are in Settings > Graphics:
 
 | Setting | On Android | On a PC |
 |---|---|---|
@@ -97,8 +97,8 @@ To see how it runs, turn on the FPS counter in Settings > Display, in its **Deta
 - Pro Guitar, Pro Keys, Pro Drums' cymbals, and vocals by touch
 - More than one player on the touch screen
 - Lefty flip: the touch lanes don't flip with the highway, so leave it off
-- Anything that asks another site for something: the Title Update 5 download, RhythmVerse,
-  scrobbling and update checks (the app is built without libcurl)
+- Online features requiring HTTP requests: Title Update 5 download, RhythmVerse, scrobbling, and
+  update checks (the Android build omits libcurl)
 - Music videos (built without FFmpeg), MilkDrop presets, and MIDI instruments
 - Android's own file picker, which gives band3 a document it can't open; copy files to the folder
   above instead
