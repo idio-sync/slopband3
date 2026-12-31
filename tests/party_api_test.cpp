@@ -659,7 +659,10 @@ TEST_CASE("The next players are told as a song ends") {
     r.Tick();
     CHECK_FALSE(r.party.Screen(r.now).soon);
     CHECK(r.Guest(ann, "state")["state"]["up"].Number(-1) == 0);
-    r.view.position_ms = 170000;
+    r.view.position_ms = 139000;
+    r.Tick();
+    CHECK_FALSE(r.party.Screen(r.now).soon);
+    r.view.position_ms = 141000;  // the last minute
     r.Tick();
     const ScreenInfo info = r.party.Screen(r.now);
     CHECK(info.soon);

@@ -474,7 +474,7 @@ std::string Party::Lineup(const Entry& entry) const {
 }
 
 bool Party::Soon() const {
-    constexpr int32_t kSoonMs = 40000;
+    constexpr int32_t kSoonMs = 60000;
     // not for a song too short to have a before
     return was_in_song_ && game_.position_ms > kSoonMs / 2 && game_.length_ms > 0 &&
            game_.length_ms - game_.position_ms < kSoonMs;

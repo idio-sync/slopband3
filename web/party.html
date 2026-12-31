@@ -35,6 +35,7 @@
     <div id="notes"></div>
     <section id="tab-queue">
       <div id="mine"></div>
+      <div id="alerts"></div>
       <div id="now"></div>
       <h2 id="queue-title">Up next</h2>
       <ul id="queue"></ul>
@@ -218,6 +219,116 @@ function drawNow() {
   $("now").replaceChildren(box);
 }
 
+// ---- alerts: a chime when you're up, and the screen kept on until then
+
+// The screen lock needs https, which a page from the game hasn't got. A phone also
+// keeps its screen on for a playing video with sound, so this is one: 4 seconds of
+// black and silence. (Any longer and Android lists it as something playing.) Made with
+// ffmpeg -f lavfi -i color=black:s=64x64:r=1:d=4 -f lavfi -i anullsrc=r=8000:cl=mono
+//   -t 4 -c:v libx264 -profile:v baseline -pix_fmt yuv420p -c:a aac -b:a 8k
+const SILENT_VIDEO = "data:video/mp4;base64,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";
+const alerts = {
+  on: kept.get("alerts") === "yes",  // wanted; a reload needs a tap before it works again
+  sound: null, video: null, lock: null, asking: false,
+
+  // whether the chime will be heard and the screen stays on
+  awake() { return !!(this.lock && !this.lock.released) || !!(this.video && !this.video.paused); },
+  working() { return this.on && !!this.sound && this.sound.state === "running" && this.awake(); },
+
+  // from a tap: browsers allow no sound without one
+  async start() {
+    if (!this.on || document.hidden) return;
+    if (!this.sound) {
+      this.sound = new (window.AudioContext || window.webkitAudioContext)();
+      this.sound.onstatechange = drawAlerts;
+      // so an iPhone set to silent still chimes, where the browser has it
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    }
+    this.sound.resume().catch(() => {});
+    if (this.awake() || this.asking) return drawAlerts();
+    this.asking = true;
+    try {
+      if (navigator.wakeLock) {
+        this.lock = await navigator.wakeLock.request("screen");
+        this.lock.onrelease = drawAlerts;
+      }
+    } catch (e) {}  // such as a phone saving its battery: the video, then
+    try {
+      if (!this.awake()) {
+        if (!this.video) {
+          this.video = el("video");
+          this.video.loop = this.video.playsInline = true;
+          this.video.onpause = drawAlerts;
+          this.video.src = SILENT_VIDEO;
+        }
+        await this.video.play();
+      }
+    } catch (e) {}  // not from a tap: drawAlerts asks for one
+    this.asking = false;
+    if (!this.on) this.stop();
+    drawAlerts();
+  },
+  stop() {
+    if (this.lock) this.lock.release().catch(() => {});
+    this.lock = null;
+    if (this.video) this.video.pause();
+    if (this.sound) this.sound.suspend().catch(() => {});
+    drawAlerts();
+  },
+  set(on) {
+    this.on = on;
+    kept.set("alerts", on ? "yes" : "");
+    return on ? this.start() : this.stop();
+  },
+
+  // three notes going up, twice
+  chime() {
+    if (!this.on || !this.sound || this.sound.state !== "running") return;
+    [0, .18, .36, .9, 1.08, 1.26].forEach((at, i) => {
+      const from = this.sound.currentTime + .05 + at;
+      const note = this.sound.createOscillator(), level = this.sound.createGain();
+      note.type = "triangle";
+      note.frequency.value = [659.3, 880, 1318.5][i % 3];
+      level.gain.setValueAtTime(0, from);
+      level.gain.linearRampToValueAtTime(.8, from + .01);
+      level.gain.exponentialRampToValueAtTime(.001, from + .5);
+      note.connect(level).connect(this.sound.destination);
+      note.start(from);
+      note.stop(from + .55);
+    });
+  },
+};
+
+let alertsDrawn = "";
+function drawAlerts() {
+  const signedUp = !!state && !!state.me && state.queue.some((e) => mineIn(e).length);
+  const now = !alerts.on ? (signedUp ? "offer" : "") : alerts.working() ? "on" : "stopped";
+  if (now === alertsDrawn || alerts.asking) return;
+  alertsDrawn = now;
+  const box = $("alerts");
+  // the button that was pressed goes, so the one in its place gets the keyboard's focus
+  const focused = box.contains(document.activeElement);
+  box.replaceChildren();
+  if (now === "offer") {
+    box.append(button("Alert me when I'm up", "", async () => {
+      await alerts.set(true);
+      if (!alerts.working()) return toast("This phone won't let the page do that. Watch the TV for your turn.");
+      alerts.chime();
+      toast("That's your chime. Can't hear it? Turn your volume up.");
+    }), el("p", "muted", "Plays a chime and keeps your screen on. Leave this page open."));
+  } else if (now) {
+    const n = el("div", "note");
+    n.append(el("div", "", now === "on" ? "Alerts are on. Leave this page open, and your screen will stay on."
+                                       : "Your alerts have stopped. Tap to turn them back on."),
+             now === "on" ? button("Turn off", "plain", () => alerts.set(false)) : button("Turn on", "plain", () => alerts.start()));
+    box.append(n);
+  }
+  if (focused && box.querySelector("button")) box.querySelector("button").focus();
+}
+// after a reload or another app, the first tap anywhere will do
+document.addEventListener("click", () => { if (alerts.on && !alerts.working()) alerts.start(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) alerts.start(); });
+
 // ---- your turn, over everything until it's seen
 
 const GRAB = {guitar: "Grab a guitar", bass: "Grab a bass", drums: "Get on the drums", keys: "Get on the keys"};
@@ -257,8 +368,15 @@ function drawUp() {
     d.append(actions);
   });
   upOpen = {dialog, entry: entry.id};
-  // on the phones that let a page
-  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  // three times, 15 seconds apart, or until they've seen it
+  const call = (left) => {
+    if (!dialog.open) return;
+    alerts.chime();
+    // on the phones that let a page
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (left > 1) setTimeout(call, 15000, left - 1);
+  };
+  call(3);
 }
 
 // ---- asking for a song
@@ -327,6 +445,7 @@ onState = () => {
   }
   drawNow();
   drawQueue();
+  drawAlerts();
   drawUp();
   search.update();
   loadSongs().then((fresh) => { if (fresh) search.update(); });
@@ -336,6 +455,7 @@ onOffline = (count, off) => {
   $("offline").textContent = off ? "The host turned off the queue." : "Can't reach the game. Check that you're on the same Wi-Fi. Reconnecting…";
 };
 follow();
+alerts.start();  // a browser that knows the page may not need a tap
 </script>
 </body>
 </html>

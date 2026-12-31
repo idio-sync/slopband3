@@ -360,7 +360,10 @@ guest signed up for that instrument in place of the player's own.
 
 **You're up.** When someone's song is next and the last one is ending, or the host starts it, the
 page on their phone fills with "You're up!", their instrument and who's playing with them. It
-needs the page open: a locked phone shows nothing, so the game's screen says it too.
+needs the page open: a locked phone shows nothing, so the game's screen says it too. **Alert me when
+I'm up**, on the page once someone has signed up, plays a chime when it's their turn and keeps
+their screen on until then. It stops if they lock the phone or open another app, and
+starts again when they come back to the page and tap it.
 
 **Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
 band joins it, even during a song: its player chooses a part and a difficulty while the others
@@ -394,7 +397,7 @@ by itself meanwhile. **Show the queue screen** puts it up again, also with nothi
 until the next song. It also steps aside for 12 seconds after a button on the Remote.
 
 **During a song** there's a small code and the next
-song's title under the score; for the last 40 seconds it lists the next players instead, so they
+song's title under the score; for the last minute it lists the next players instead, so they
 can get ready. The host page's Settings tab turns each off, moves the small one to
 a corner and sets its size.
 
