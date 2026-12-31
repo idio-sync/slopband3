@@ -104,6 +104,7 @@
 #include "sdk_compat/legacy_options.h"
 #include "Test/test_server.h"
 #include "Video/music_video_icon.h"
+#include "Content/autochart.h"
 #include "sdk_compat/cvar.h"
 #include "sdk_compat/filesystem.h"
 #include "sdk_compat/folders.h"
@@ -396,6 +397,9 @@ class Band3App : public rex::app::TitleApp {
     BackUpSaves(user_data);
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Music video marks: can't write the icon");
+    }
+    if (!band3::content::autochart::WriteIcon(band3::GameWritesFolder(user_data))) {
+      REXLOG_WARN("origin icons: can't write Autochart's icon");
     }
     if (!band3::open_tap::WriteOpenFlash(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Open and tap notes: can't write the open notes' flash texture");

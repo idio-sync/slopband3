@@ -166,6 +166,18 @@ def preview_window(meta: dict[str, str], song_length_ms: int, audio_shift_ms: fl
     return start, min(end, song_length_ms)
 
 
+def is_autochart(meta: dict[str, str]) -> bool:
+    """Whether Autochart (github.com/dvar0/autochart) made any of the chart: its
+    song.ini says so, or credits it as a charter, alone or among others (its older
+    exports; must agree with CreditsAutochart in src/Content/autochart.cpp). Its
+    `autochart_export` alone doesn't: that's on any song it exported, also one
+    charted by hand."""
+    if ini_mod.get_bool(meta, "autochart_ai_generated"):
+        return True
+    credits = clean_text(meta.get("charter", "")).lower().split(";")
+    return any(c.strip() in ("autochart", "autochart (ai-generated)") for c in credits)
+
+
 def _year(meta: dict[str, str]) -> int:
     m = re.search(r"\d{4}", meta.get("year", ""))
     return int(m.group()) if m else 0
@@ -247,7 +259,7 @@ def make_dta(
     lines += [
         "   (format 10)",
         "   (version 30)",
-        "   (game_origin clonehero)",
+        f"   (game_origin {'autochart' if is_autochart(meta) else 'clonehero'})",
         f"   (rating {rating})",
         f"   (genre {map_genre(meta.get('genre', ''))})",
         "   (sub_genre subgenre_other)",

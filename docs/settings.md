@@ -550,7 +550,8 @@ once they're converted. Your own files aren't changed or moved.
 
 Songs made for Clone Hero and YARG in the same folders (a folder holding `song.ini` and
 `notes.mid` or `notes.chart`, or a `.sng` file) are converted into packages in the background
-and appear in the Music Library, with Clone Hero and YARG as their source.
+and appear in the Music Library, with Clone Hero and YARG as their source ([Autochart](integrations.md#song-source-icons)
+for songs it charted).
 
 - Each song is converted once, into a package of its own under
   `<user data>\imports\clonehero\songs\`. The songs themselves are never changed. A song changed

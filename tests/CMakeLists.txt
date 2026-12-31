@@ -144,6 +144,7 @@ add_executable(band3_tests
     content_import_test.cpp
     content_import_runtime_test.cpp
     content_import_rb3_test.cpp
+    autochart_test.cpp
     clonehero_songs_test.cpp
     song_zip_test.cpp
     song_unpack_test.cpp
@@ -315,6 +316,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/content_import.cpp
     ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
     ${BAND3_ROOT}/src/Content/content_import_rb3.cpp
+    ${BAND3_ROOT}/src/Content/autochart.cpp
     ${BAND3_ROOT}/src/Content/clonehero_songs.cpp
     ${BAND3_ROOT}/src/Content/song_zip.cpp
     ${BAND3_ROOT}/src/Content/drop_songs.cpp
