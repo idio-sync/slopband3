@@ -77,7 +77,10 @@ def play(exe, name, port):
     os.makedirs(folder, exist_ok=True)
     os.makedirs(no_songs, exist_ok=True)
     partial = os.path.join(OUT, name + ".partial")
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", LLVM_PROFILE_FILE=partial)
+    # the script's players only: this computer's own controllers would join as others (SDL leaves out
+    # every pad but this one, which there isn't)
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", LLVM_PROFILE_FILE=partial,
+               SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT="0xffff/0xffff")
     started = time.time()
     with open(os.path.join(folder, "ctl.txt"), "w", encoding="utf-8") as log:
         def ctl(*args, timeout=1800):
