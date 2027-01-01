@@ -57,4 +57,10 @@ inline uint32_t TrackConfigs(uint8_t* base) {
     return config ? REX_LOAD_U32(config + kGameConfigTrackConfigs) : 0;
 }
 
+// MasterAudio: its SongData* +60. Its Hit, Miss, Pass, ReleaseGem and SetTrack
+// are called on its BeatMasterSink, 4 bytes in; everything else on the
+// MasterAudio itself.
+constexpr uint32_t kMasterAudioSongData = 60;
+constexpr uint32_t kMasterAudioSink = 4;
+
 }  // namespace band3::guest

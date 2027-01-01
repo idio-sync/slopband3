@@ -510,15 +510,15 @@ std::string RhythmVerseSearch(const Request& request, bool cors) {
         return Response(502, kText, "Couldn't reach RhythmVerse: " + reply.error, cors);
     }
     if (reply.status != 200) {
-        return Response(502, kText, std::format("RhythmVerse answered {}", reply.status), cors);
+        return Response(502, kText, std::format("RhythmVerse returned HTTP {}", reply.status), cors);
     }
     auto result = rhythmverse::ParseSearch(reply.body);
     if (!result) {
         if (const std::string why = rhythmverse::SearchError(reply.body); !why.empty()) {
-            return Response(400, kText, "RhythmVerse answered: " + why, cors);
+            return Response(400, kText, "RhythmVerse error: " + why, cors);
         }
         REXLOG_WARN("Web server: RhythmVerse's search reply wasn't as expected: {:.200}", reply.body);
-        return Response(502, kText, "RhythmVerse's reply wasn't one band3 can read", cors);
+        return Response(502, kText, "Couldn't read RhythmVerse's response", cors);
     }
     result->page_size = search.page_size;
     // what RhythmVerse has now of songs band3 downloaded, for /rv/updates
@@ -551,7 +551,7 @@ std::string RhythmVerseDownload(const Request& request, bool cors) {
         case rhythmverse::QueueResult::kQueued:
             return Response(200, kText, update ? "Updating" : "Downloading", cors);
         case rhythmverse::QueueResult::kNoUpdate:
-            return Response(409, kText, "RhythmVerse has nothing newer of it", cors);
+            return Response(409, kText, "No newer version on RhythmVerse", cors);
         case rhythmverse::QueueResult::kHave:
             return Response(200, kText, "Already in the song folders", cors);
         case rhythmverse::QueueResult::kUnknown:
@@ -560,11 +560,11 @@ std::string RhythmVerseDownload(const Request& request, bool cors) {
             return Response(502, kText, "Couldn't reach RhythmVerse", cors);
         case rhythmverse::QueueResult::kNotHosted:
             return Response(409, kText,
-                            "RhythmVerse doesn't host this one: download it from its page", cors);
+                            "Not directly downloadable -- get it from its RhythmVerse page", cors);
         case rhythmverse::QueueResult::kNoFolder:
-            return Response(409, kText, "content_folders names no folder to download to", cors);
+            return Response(409, kText, "No songs folder configured (content_folders)", cors);
     }
-    return Response(404, kText, "No search has found that song; search for it again", cors);
+    return Response(404, kText, "Song not in recent search results -- search again", cors);
 }
 
 // /rv/updates: what the records say RhythmVerse has newer versions of

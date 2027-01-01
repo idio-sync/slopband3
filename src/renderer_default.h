@@ -7,12 +7,13 @@
 // Windows, where it has been played and checked against the game's picture;
 // emulated elsewhere. On Linux the native renderer has run on a Steam Deck
 // (Vulkan on RADV), whose presets give it native (steam_deck.h); other
-// drivers haven't run it yet. A header of its own so the unit tests, which
+// drivers haven't run it yet. Android gets native too: the emulated one asks
+// more of a phone's Vulkan driver than most have. A header of its own so the unit tests, which
 // don't build the SDK, can check it.
 
 namespace band3::settings {
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 inline constexpr char kDefaultRenderer[] = "native";
 #else
 inline constexpr char kDefaultRenderer[] = "emulated";

@@ -29,6 +29,9 @@ struct Entry {
     uint64_t offset = 0;  // of its local header, from the zip's start
     // its st_mode (permissions and type) when it was zipped on Unix
     std::optional<uint32_t> unix_mode;
+    // ListAnyFile's: why this entry can't be extracted ("it's encrypted"); ""
+    // for one that can
+    std::string problem = {};
 };
 
 // every entry, in the central directory's order. nullopt, with `error` saying
@@ -43,6 +46,13 @@ std::optional<std::string> Extract(std::string_view zip, const Entry& entry, std
 
 // List for a zip in a file, of which only its end is read
 std::optional<std::vector<Entry>> ListFile(const std::filesystem::path& zip, std::string* error = nullptr);
+
+// List for a zip anybody may have made (a player's own, a song site's): zip64
+// is read, and an entry this can't extract is listed with its `problem` rather
+// than failing the rest. A zip of more than max_entries is refused before its
+// list is read. What it says is still only what the zip claims.
+std::optional<std::vector<Entry>> ListAnyFile(const std::filesystem::path& zip, size_t max_entries,
+                                              std::string* error = nullptr);
 
 // An entry's data, as ListFile gave it for this zip, handed to `write` in
 // pieces. "" when all of it went and matched its size and CRC-32; otherwise

@@ -48,6 +48,90 @@ that, from the launcher or during a song's pause, at once:
 
 Test Controllers shows the buttons themselves, not what they fret.
 
+### Two lanes (experimental)
+
+With `gamepad_two_lanes` (**Two lanes (experimental)**, Settings > Controllers, off by default,
+shown while gamepads play as a guitar), guitar and bass play on two lanes, like Rock Band Blitz.
+It applies from the next song.
+
+- **Left lane** (red): any direction on the d-pad, or the left stick.
+- **Right lane** (blue): A, B, X or Y. The right stick plays it too if **Whammy bar** is on
+  something else, such as a trigger.
+- **Chords** are both lanes together. You never strum: each press plays a note, so press again for
+  a repeated note. Two buttons on one side can take turns on fast ones.
+- Hold a long note's lane for as long as it lasts. Whammy and overdrive (Back, or the right stick
+  up unless that stick plays the right lane) work as usual.
+- The **Gamepad buttons** page's frets and strum, and Auto-strum, don't count while it's on. The
+  shoulder buttons do nothing in the lanes, except in [Blitz](#blitz-experimental).
+
+The song keeps every note of the difficulty you pick, at its own time and length. A tune that
+rises goes right and one that falls goes left, and fast runs alternate between your thumbs.
+Hammer-ons, trills, open notes and taps become ordinary notes; the highway still draws all five
+lanes, with notes only on red and blue.
+
+It's for whoever plays on a gamepad or the keyboard: with **Allow shared parts** on, a friend on a
+real guitar keeps the normal five lanes, even on the same part. In [Head to
+Head](#head-to-head-experimental), both players need a gamepad. A player who joins in the middle of
+a song gets five lanes until the next one.
+
+**Saves no scores.** The chart is easier than the real one, so a song that anyone in the band
+plays this way saves nothing to profiles, career or leaderboards, and band3's score history leaves
+that player's run out. **Not supported:** online play, keys, drums, vocals and the pro
+instruments, which all play as they always have.
+
+### Blitz (experimental)
+
+With `gamepad_blitz` (**Blitz (experimental)**, Settings > Controllers, off by default, shown
+while gamepads play as a guitar), one player plays the whole band, like Rock Band Blitz. Turn it
+on, then play a song in Quickplay by yourself, on guitar or bass, with a gamepad or the keyboard.
+It applies from the next song.
+
+- **LB** and **RB** change parts, in the order drums, bass, guitar, keys. The song starts on the
+  part you picked. The highway changes to the new part's notes, and what you miss mutes that
+  instrument. The first notes after a change can go by without counting as misses, and a wrong
+  press then doesn't end your streak. In a Big Rock Ending the part stays as it is.
+- Every part is on two lanes and played as in [Two lanes](#two-lanes-experimental), which needn't
+  be on. On drums the kick is on the left and the snare on the right, and drums hit together are
+  one note.
+- **Each part has its own multiplier.** Hitting its notes raises it, and a miss doesn't lower it.
+- **The checkpoints decide how high multipliers can go.** They start at up to 4x. At each
+  checkpoint (the song's sections, short ones joined together) the limit becomes the lowest part's
+  multiplier plus 3, so keep all of them moving rather than one. A part with almost nothing to
+  play before a checkpoint doesn't count against you.
+- **Streaks pay.** 30 notes in a row, on any parts, earn bonus points, and so does every 10 after
+  that, more each time until you miss.
+
+All the parts are side by side, each on a road of its own color: drums green, bass red, guitar
+yellow, keys orange. The one you're playing has the pads, and the view leans toward it when you
+change. The others have their part's icon at the near end, and their notes go by at your sides. The
+roads go three times as far as a normal highway, at the same scroll speed, so you can see what's
+coming before you change. A road is dark until its part reaches the limit, then lights up: time to
+go to another.
+
+The ladder to the left of the roads, where the crowd meter is in other songs, has a row for each
+multiplier, with every part's icon on its own. The ring around an icon fills up on the way to the
+next multiplier. The yellow line is the limit, numbers in green are what the next checkpoint would
+open, and a number in orange is where a part is holding the limit back. Under it is your streak.
+
+To see one highway with only the part you're playing, turn off `blitz_road` (**Blitz side-by-side
+highways**). A panel beside it shows the same as the ladder. It applies from the next song. In VR
+it's always the one highway.
+
+Overdrive works as usual, with the phrases of the part you picked. Star scores are raised to suit
+the higher multipliers. You can't fail, there are no solos, and nobody can join until the song is
+over. Changing difficulty from the pause menu starts the score over, as always, on the part you
+picked. A restart keeps the part you were on.
+
+**Saves no scores**, the same as two lanes. **Not in it:** vocals, the pro instruments, Rock Band
+Blitz's coins and power-ups, and online play. With more than one player, or on another instrument,
+songs play as if the setting were off.
+
+## Playing on a touch screen
+
+With `touch_controls` on (**Touch controls** in Settings > Controllers), tap notes where they reach
+the bottom of the highway to play guitar, bass, drums or five-lane keys as player 1. It's made for
+the Android version and works on a PC's touch screen too: [Touch controls](android.md#touch-controls).
+
 ## Instrument Lab
 
 Press **F6** to open the Instrument Lab. It connects a virtual Xbox 360 instrument
@@ -72,10 +156,10 @@ restart):
 - PDP Riffmaster and CRKD Gibson SG, in PS4 or PS5 mode
 - CRKD guitars in PS3 mode (P3 or LM on the switch)
 
-They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected instruments** tab shows each
-one's raw reports next to what the game receives; if one misbehaves, press **Save a 5
-second capture** while playing the part that goes wrong, and include the file it writes
-to `logs/` (next to the executable) with the report.
+They show up as Xbox 360 instruments, each as its own player. The Instrument Lab's **Connected
+instruments** tab shows each one's raw reports next to what the game receives; if one misbehaves,
+press **Save 5-second capture** while playing the part that goes wrong, and include the file it
+writes to `logs/` (next to the executable) with your report.
 
 On Linux the dongles need to be readable by your user; install
 `tools/linux/70-band3-rock-band-instruments.rules` as described at the top of that file.
@@ -109,9 +193,9 @@ On Windows, the same `hid_instruments` setting also plays Rock Band 4's Xbox One
 
 They show up as Xbox 360 instruments, each as its own player, in the Instrument Lab's
 **Connected instruments** tab like the dongles. These haven't been tried on hardware yet: if
-you have one, send a **Save a 5 second capture** of each fret, strum, the whammy, tilt and
-pickup switch (or each pad, cymbal and pedal), with what went wrong. Drum velocity is the least
-certain part.
+you have one, send a **Save 5-second capture** of each fret, strum, the whammy, tilt, and
+pickup switch (or each pad, cymbal, and pedal), along with what went wrong. Drum velocity is the
+least certain part.
 
 ## MIDI drum kits
 
@@ -401,13 +485,13 @@ turn it is. The part's audio follows the player whose turn it is.
 - No unisons: in Tug of War only one player has notes at a time, so the song's unison phrases
   are ordinary overdrive phrases, each player earning overdrive from their own part of one.
 
-The **meter** (the gauge between the highways) starts in the centre. The gold text above it
+The **meter** (the gauge between the highways) starts in the center. The gold text above it
 says which turn this is, the gem of the player whose turn it is pulses, and PLAYING blinks by
 their name. After each turn it swings toward
 whoever did better, comparing the share of their turn's notes the player hit with the other
 player's share in the turn before: the bigger the gap, the further it moves, a quarter of the
 way to the end for a 100% turn after a 0% one. When the song ends, the player it leans toward
-wins; dead centre is a draw. There's no knockout: however far it goes, the song plays to the
+wins; dead center is a draw. There's no knockout: however far it goes, the song plays to the
 end. The results screen also says where the meter ended ("The meter ended toward Player 1:
 75%").
 

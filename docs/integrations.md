@@ -1,7 +1,7 @@
 # Integrations
 
 band3 implements much of [RB3Enhanced](https://github.com/RBEnhanced/RB3Enhanced)'s
-behaviour natively, so tools and mods written for RB3E (including
+behavior natively, so tools and mods written for RB3E (including
 [Rock Band 3 Deluxe](https://github.com/hmxmilohax/rock-band-3-deluxe)) work with it. This
 page covers Stage Kits, a CRT TV, Home Assistant, Discord, scrobbling, the web page and RB3E
 compatibility; online play is in [Playing online](online.md).
@@ -75,7 +75,8 @@ up for the relay needs the same values here. They're in Settings > Display > **C
 1. Load the Groovy core on the MiSTer.
 2. Turn on **Play on CRT TV** (`crt_output`) and set the **MiSTer address**
    (`crt_mister_address`). band3 keeps asking until the MiSTer answers.
-3. Run the game's calibration again for the CRT. While connected, the game runs at the CRT's
+3. Run the game's calibration again for the CRT, and save it as a
+   [calibration preset](settings.md#calibration-presets) if you also play without it. While connected, the game runs at the CRT's
    59.94 fields a second (50 with PAL) in place of `frame_cap`, one frame a field as on a 360,
    and each frame reaches the TV a fixed delay after it's drawn.
 
@@ -478,22 +479,21 @@ band3 has (in the background, the first time, then only new and changed ones) an
 kinds:
 
 - **Same file**: copies of one package, in two folders or under two names. band3 loads only
-  the first it finds; the rest only take up space. A copy that isn't the size of the one loaded
-  says **Another size**: look before setting it aside.
-- **Same song ID**: the game takes the first it loads (in the content folders' order, then by
-  file name) and silently leaves the rest out. The one it has is **In use**, the rest **Left
-  out**.
-- **Same shortname**, with different song IDs: the game has them all, but what finds a song by
-  its shortname, as **Select** does, finds only one. A custom song that takes a disc song's
+  the first it finds; the rest just take up disk space. A copy whose size differs from the loaded
+  one says **Different size**: check before setting it aside.
+- **Same song ID**: the game loads the first copy (in content folder order, then by file name) and
+  silently ignores the rest. The active copy says **In use**; the rest say **Unused**.
+- **Same shortname**, with different song IDs: all copies appear in game, but selecting by
+  shortname (as **Select** does here) only finds one. A custom song sharing a disc song's
   shortname shows here too.
-- **Same artist and title**: other charts of the same song, maybe, which the game has all of.
+- **Same artist and title**: likely different charts of the same song; all appear in game.
 
-**Set aside** takes a copy out without deleting it: at band3's next start the file is renamed
-to end in `.setaside`, which band3 passes over. Only single-song packages can be set aside
-(and **Same file** copies band3 already leaves out), never the game's own songs. **Set aside
-the left-out copies** does it for every copy already left out (not those of another size), so
-nothing changes in the game; setting aside the **In use** copy lets the next one take its
-place. What's set aside is listed at the end, with **Cancel** and **Put back**.
+**Set aside** disables a copy without deleting it: on next launch, band3 renames the file to end
+in `.setaside` and skips it. Only single-song packages can be set aside (plus unused **Same file**
+copies), never built-in game songs. **Set aside unused copies** handles every already-ignored copy
+at once (skipping any with a different size), so nothing changes in game; setting aside the **In
+use** copy lets the next copy load instead. Set-aside files are listed at the bottom with
+**Cancel** and **Restore**.
 
 ### RhythmVerse
 
@@ -516,9 +516,9 @@ the way into the Music Library. Songs copied in by hand join the same way once a
 seen them.
 
 It downloads songs RhythmVerse hosts, and files on MediaFire, Google Drive, Dropbox or dingorb
-(also through bit.ly or tinyurl). For mega.nz, Drive folders, zipped uploads and official DLC it
-opens the RhythmVerse page instead. A download that isn't a Rock Band package is thrown away. A
-song set aside as a [duplicate](#duplicate-songs) shows **Download** again.
+(also through bit.ly or tinyurl). A `.zip` is unpacked: its Xbox 360 songs are kept, the rest is
+thrown away. For mega.nz, Drive folders, `.rar` and `.7z` files and official DLC it opens the
+RhythmVerse page instead. A download that isn't a Rock Band package is thrown away. A song set aside as a [duplicate](#duplicate-songs) shows **Download** again.
 
 **Updates:** band3 checks the songs it downloaded soon after it starts (at most every 12 hours),
 or when you press **Check for updates**. Songs with a newer version are listed at the top with
@@ -553,7 +553,7 @@ band3 saves the pairing, so it's done once. Select **Request bot** again to unpa
 **Request bot's address** (`requests_server`), and **Request bot** pairs with that.
 
 **What happens to a request:** while band3 runs, it downloads each new request as the
-[RhythmVerse tab](#rhythmverse)'s **Download** does (so not mega.nz, zips or official DLC), and
+[RhythmVerse tab](#rhythmverse)'s **Download** does (so not mega.nz, `.rar` files or official DLC), and
 the song joins the game without a restart. The request's message in Discord follows along:
 queued, downloading, in the library, or why not. Every paired game gets every request, those
 from before it paired too, once each; a song already in your content folders isn't downloaded
@@ -602,7 +602,7 @@ before then expect 0. Until it's updated, Deluxe leaves its RB3E features off.
 
 band3 adds RB3E's six modifiers to the game's (Options → Modifiers, and Deluxe's menus), with
 or without **RB3E mode**: Black Background (no venue), Force HOPOs, Mirror Mode (green and
-orange, red and blue swapped), Gem Color Shuffle (gems drawn in random colours), Gem Shuffle
+orange, red, and blue swapped), Gem Color Shuffle (gems drawn in random colors), Gem Shuffle
 (each chord's lanes shuffled) and Double Bass (expert drums play the 2x bass pedal notes).
 
 - As with RB3E, keys on guitar is always unlocked, and the 8000-song limit and song blacklist
@@ -702,9 +702,16 @@ customs and so on. It's on unless **Song source icons** (`game_origin_icons`, Se
 Gameplay, shown only with Rock Band 3 Deluxe) is off, and needs two things band3 doesn't ship:
 
 - the icons, `ui/resource/game_origins/<origin>.png`, which Rock Band 3 Deluxe has (over a
-  hundred of them). A song whose origin has no icon shows none.
+  hundred of them). A song whose origin has no icon shows none. The one icon band3 has of its
+  own is the robot for songs charted by [Autochart](https://github.com/dvar0/autochart); an
+  `autochart.png` among the icons above is shown instead.
 - a song list with a slot for them, which neither the game's nor Deluxe's has yet. RB3E's edit
   of the game's `ui/resource/list/gen/list_song_select_browser.milo_xbox` adds one; put it in
   the game data folder at that path, as a [loose file](settings.md#loose-files-mods).
+
+Autochart's songs are told by its mark or charter credit in `song.ini`, or by the author in its
+Rock Band 3 packages, and have **Autochart** as their source. A package of its that was in your
+library before band3 knew this keeps its old source until the song cache is cleared (Deluxe's
+"Clear and reboot game").
 
 If no icons show, the log says how many origins' icons it loaded each time the song list opens.

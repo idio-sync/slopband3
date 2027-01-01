@@ -19,8 +19,10 @@
 #include "src/Game/DataNode.h"
 #include "src/Game/Symbol.h"
 #include "src/Game/guest_layout.h"
+#include "src/Hooks/blitz.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/head_to_head.h"
+#include "src/Hooks/two_lanes.h"
 #include "src/Net/online_hooks.h"
 #include "src/settings.h"
 
@@ -133,7 +135,8 @@ extern "C" void __imp__OvershellSlot__IsValidControllerType(PPCContext& ctx, uin
 // gives each player slot the instruments it takes; any instrument takes any slot
 // (in head to head, an empty slot only while the band hasn't its two players)
 extern "C" REX_FUNC(OvershellSlot__IsValidControllerType) {
-    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32)) {
+    // nor does anyone join a song played in Blitz, whose player has every part
+    if (band3::head_to_head::SlotClosed(ctx, base, ctx.r3.u32) || band3::blitz::Playing(base)) {
         ctx.r3.u64 = 0;
         return;
     }
@@ -341,6 +344,7 @@ uint32_t CloneTrack(PPCContext& ctx, uint8_t* base, uint32_t song_data, uint32_t
         own.push_back({list, index, Load32(base, slot)});
         REX_STORE_U32(slot, VectorAt(base, song_data, list, source));
     }
+    band3::two_lanes::OnTrackCloned(base, song_data, source, index);
     return index;
 }
 
@@ -406,6 +410,7 @@ void CloneTracksForPlayers(PPCContext& ctx, uint8_t* base) {
 // track is handed out yet
 extern "C" REX_FUNC(SongData__PostLoad) {
     g_shared_part = false;
+    band3::two_lanes::ForgetSong();
     if (SharingOn()) CloneTracksForPlayers(ctx, base);
     __imp__SongData__PostLoad(ctx, base);
 }
@@ -675,6 +680,7 @@ extern "C" REX_FUNC(PlayerTrackConfigList__ProcessConfig_8276FB98) {
     const bool cloned = SharingOn() && CloneTrackForJoiner(ctx, base, list, ctx.r4.u32);
     __imp__PlayerTrackConfigList__ProcessConfig_8276FB98(ctx, base);
     if (cloned) RegisterClone(ctx, base, list);
+    band3::two_lanes::OnPlayerJoined(ctx, base);
 }
 
 // The strikeline (smasher plate): GemTrackResourceManager's pool has one per
@@ -874,8 +880,10 @@ extern "C" void __imp__MasterAudio__SetFX_8277E928(PPCContext& ctx, uint8_t* bas
 extern "C" void __imp__MasterAudio__Jump(PPCContext& ctx, uint8_t* base);
 
 namespace {
-// MasterAudio: its SongData* +56
-constexpr uint32_t kMasterAudioSongData = 56;
+using band3::guest::kMasterAudioSongData;
+
+// the MasterAudio of a hook called on its BeatMasterSink
+uint32_t SinkAudio(uint32_t sink) { return sink - band3::guest::kMasterAudioSink; }
 
 // the song's PartAudio, when it has clones and `track` is one of its tracks
 PartAudio* FindPartAudio(uint8_t* base, uint32_t audio, int32_t track) {
@@ -922,20 +930,22 @@ bool IsClone(uint8_t* base, uint32_t audio, int32_t track) {
 extern "C" REX_FUNC(MasterAudio__Hit) {
     {
         std::lock_guard lock(g_mutex);
-        if (PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32)) a->failing[ctx.r4.s32] = 0;
+        if (PartAudio* a = FindPartAudio(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) {
+            a->failing[ctx.r4.s32] = 0;
+        }
     }
     __imp__MasterAudio__Hit(ctx, base);
 }
 
 // MasterAudio::Miss(track, ...): mutes the stem
 extern "C" REX_FUNC(MasterAudio__Miss) {
-    if (KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    if (KeepPlaying(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) return;
     __imp__MasterAudio__Miss(ctx, base);
 }
 
 // MasterAudio::Pass(track, ms, gem, missed): a note let by mutes the stem
 extern "C" REX_FUNC(MasterAudio__Pass) {
-    if (ctx.r6.u32 & 0xFF && KeepPlaying(base, ctx.r3.u32, ctx.r4.s32)) return;
+    if (ctx.r6.u32 & 0xFF && KeepPlaying(base, SinkAudio(ctx.r3.u32), ctx.r4.s32)) return;
     __imp__MasterAudio__Pass(ctx, base);
 }
 
@@ -944,7 +954,7 @@ extern "C" REX_FUNC(MasterAudio__Pass) {
 extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
     {
         std::lock_guard lock(g_mutex);
-        const PartAudio* a = FindPartAudio(base, ctx.r3.u32, ctx.r4.s32);
+        const PartAudio* a = FindPartAudio(base, SinkAudio(ctx.r3.u32), ctx.r4.s32);
         if (a && OtherPlayer(*a, ctx.r4.s32, true)) return;
     }
     __imp__MasterAudio__ReleaseGem(ctx, base);
@@ -952,7 +962,9 @@ extern "C" REX_FUNC(MasterAudio__ReleaseGem) {
 
 // MasterAudio::SetTrack(const UserGuid&, track): makes the player the stem's owner
 extern "C" REX_FUNC(MasterAudio__SetTrack) {
-    if (IsClone(base, ctx.r3.u32, ctx.r5.s32)) return;
+    const uint32_t audio = SinkAudio(ctx.r3.u32);
+    if (IsClone(base, audio, ctx.r5.s32)) return;
+    band3::blitz::OnStem(base, audio, ctx.r4.u32, ctx.r5.s32);
     __imp__MasterAudio__SetTrack(ctx, base);
 }
 
@@ -960,6 +972,7 @@ extern "C" REX_FUNC(MasterAudio__SetTrack) {
 // reverb; a stem has one, the first player's
 extern "C" REX_FUNC(MasterAudio__SetFX_8277E928) {
     if (IsClone(base, ctx.r3.u32, ctx.r4.s32)) return;
+    band3::blitz::OnReverb(ctx.r4.s32, ctx.r6.u32 & 0xFF);
     __imp__MasterAudio__SetFX_8277E928(ctx, base);
 }
 
@@ -1000,7 +1013,8 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 //
 // A song where players shared a part saves nothing to the profile or online: its
 // band score and stars aren't comparable to a band's like any other's. Nor does
-// a head-to-head song, whatever its tracks: it isn't a band's at all. The
+// a head-to-head song, whatever its tracks: it isn't a band's at all; nor one with
+// a player on two lanes (two_lanes.cpp), whose chart is an easier one. The
 // results screen still shows it, and band3's score history keeps its runs,
 // marked. MetaPerformer::TriggerSongCompletion and CompleteSong run as ever (tour
 // reads their gig data, score history hooks them); what they'd write is skipped.
@@ -1008,8 +1022,10 @@ extern "C" REX_FUNC(MasterAudio__Jump) {
 bool band3::duplicate_parts::SongHasSharedPart() { return g_shared_part; }
 
 namespace {
-// the song saves nothing: a shared part, or head to head
-bool SavesBlocked() { return g_shared_part || band3::head_to_head::Active(); }
+// the song saves nothing: a shared part, head to head, or a player on two lanes
+bool SavesBlocked() {
+    return g_shared_part || band3::head_to_head::Active() || band3::two_lanes::SongHasTwoLanes();
+}
 }  // namespace
 
 bool band3::duplicate_parts::BandOnline() { return Online(GuestBase()); }
@@ -1048,7 +1064,8 @@ extern "C" void __imp__AccomplishmentManager__HandleSetlistCompleted(PPCContext&
 // part scores in the profile and their upload (RecordScore)
 extern "C" REX_FUNC(MetaPerformer__CanUpdateScoreLeaderboards) {
     if (SavesBlocked()) {
-        REXLOG_INFO("duplicate_parts: a song with a shared part (or head to head) saves no scores");
+        REXLOG_INFO("duplicate_parts: a song with a shared part, a player on two lanes or head to "
+                    "head saves no scores");
         ctx.r3.u64 = 0;
         return;
     }

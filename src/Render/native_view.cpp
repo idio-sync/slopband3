@@ -1583,6 +1583,11 @@ class Renderer {
             d.camera = cuts_.Next(*cap);
             d.crt_only = crt_only;
             const bool song_now = InSong() && SongScreen();
+            if (song_now && o.overlay_edge[0] < 1) {
+                const vr::TrackCams tracks = vr::TrackCamerasOf(*cap);
+                for (int i = 0; i < tracks.count && i < RasterOptions::kUnstretchedCams; i++)
+                    o.unstretched_cams[i] = tracks.cams[i].cam;
+            }
             const crt::MenuScreen menu_now = g_menu_screen.load(std::memory_order_relaxed);
             if (window43.width) window_frames_.Prepare(*cap, o, song_now, menu_now, window43);
             else window_frames_.Forget();

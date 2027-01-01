@@ -1,5 +1,7 @@
 #include "settings.h"
 #include "src/Content/profiles.h"
+#include "Input/touch_default.h"
+#include "graphics_defaults.h"
 #include "renderer_default.h"
 #include "Game/heap_report.h"
 #include "Game/party_mode.h"
@@ -303,11 +305,10 @@ REXCVAR_DEFINE_STRING(launcher_window, "game", "Band3/Game",
 
 // src/Net/update_check.h
 REXCVAR_DEFINE_STRING(update_check, "ask", "Band3/Game",
-    "Whether the launcher asks GitHub for a newer nightly as it opens, and offers Update now "
-    "(which downloads it, installs it over this build and restarts band3) when there is one, "
-    "and whether a newer Rock Band 3 Deluxe is out than the one there is, and by how much: "
-    "on, off, or ask, which the launcher asks once. Only the nightly builds check for band3's; "
-    "nothing is downloaded until Update now is picked, and Deluxe never is")
+    "Whether the launcher checks GitHub on startup for a newer band3 nightly (offering Update now "
+    "to download, install, and restart) and whether your Rock Band 3 Deluxe is behind: on, off, "
+    "or ask (prompts once). Only nightly builds check for band3 updates; nothing downloads until "
+    "you pick Update now, and Deluxe is never downloaded")
     .allowed({"ask", "on", "off"});
 
 // Band3/Graphics
@@ -362,7 +363,8 @@ REXCVAR_DEFINE_INT32(background_fps, 0, "Band3/Graphics",
     .range(0, 240);
 
 // src/Hooks/frame_pacing.h says what the cap does in place of the vblank
-REXCVAR_DEFINE_STRING(frame_cap, "display", "Band3/Graphics",
+// graphics_defaults.h has its default, and those of four of the native renderer's below
+REXCVAR_DEFINE_STRING(frame_cap, band3::settings::kDefaultGraphics.frame_cap, "Band3/Graphics",
     "What paces the game's frames. display: the display's refresh rate exactly (119.88 Hz, "
     "not 120), for fixed-refresh displays (the default). auto: a little under it (5% less, "
     "at least 4 fps), for VRR displays (G-Sync, FreeSync), keeping each frame inside their "
@@ -400,14 +402,14 @@ REXCVAR_DEFINE_STRING(mouse_cursor, "show", "Band3/Graphics",
 
 // Band3/Graphics/Native: the native renderer, with renderer native or both
 
-REXCVAR_DEFINE_INT32(native_max_height, 0, "Band3/Graphics/Native",
+REXCVAR_DEFINE_INT32(native_max_height, band3::settings::kDefaultGraphics.max_height, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): the most lines it draws: a window taller "
     "than this has its picture drawn this tall and scaled up to fill it, for 4K on a GPU "
     "that can't draw it at full size. 0 = the window's size")
     .range(0, 4320);
 
 // read by src/Render/native_view.cpp (RasterOptions::upscale_width) and gpu_view.cpp's FSR passes
-REXCVAR_DEFINE_BOOL(native_fsr, false, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_fsr, band3::settings::kDefaultGraphics.fsr, "Band3/Graphics/Native",
     "Native renderer (renderer native or both): scale a picture native_max_height capped up to the "
     "window with AMD FidelityFX Super Resolution 1 (edge-adaptive upscaling, then sharpening) "
     "rather than a plain bilinear stretch: sharper edges and text at the same drawing size, "
@@ -516,12 +518,12 @@ REXCVAR_DEFINE_BOOL(native_bloom, true, "Band3/Graphics/Native",
     "(the glow around bright lights) and glare. Off leaves them out and keeps depth of field "
     "and motion blur. Applies from the next frame");
 
-REXCVAR_DEFINE_BOOL(native_depth_of_field, true, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_depth_of_field, band3::settings::kDefaultGraphics.depth_of_field, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_post_effects: the camera's depth "
     "of field (what's out of focus blurred). Off leaves it out and keeps bloom and motion "
     "blur. Applies from the next frame");
 
-REXCVAR_DEFINE_BOOL(native_motion_blur, true, "Band3/Graphics/Native",
+REXCVAR_DEFINE_BOOL(native_motion_blur, band3::settings::kDefaultGraphics.motion_blur, "Band3/Graphics/Native",
     "Native renderer (renderer native or both), with native_post_effects: the camera's motion "
     "blur, and the velocity pass it's drawn from. Off leaves it out and keeps bloom and depth "
     "of field. The venues' own trails stay. Applies from the next frame");
@@ -739,6 +741,25 @@ REXCVAR_DEFINE_INT32(gamepad_strum_delay_ms, 0, "Band3/Controllers",
     "notes late, and fast ones are missed")
     .range(0, 60);
 
+REXCVAR_DEFINE_BOOL(gamepad_two_lanes, false, "Band3/Controllers",
+    "Experimental: plays guitar and bass on two lanes on a gamepad or keyboard, like Rock Band "
+    "Blitz. The d-pad or left stick plays the left lane and A, B, X, or Y plays the right lane, "
+    "with no strumming (both together for chords). The right stick also plays the right lane "
+    "when gamepad_whammy isn't bound to it. Keeps all notes for the selected difficulty; real "
+    "instruments keep five lanes. Scores aren't saved; disabled online. Applies next song");
+
+REXCVAR_DEFINE_BOOL(gamepad_blitz, false, "Band3/Controllers",
+    "Experimental: solo Rock Band Blitz-style mode in Quickplay on guitar or bass with a gamepad "
+    "or keyboard. Play drums, bass, guitar, and keys on two lanes (gamepad_two_lanes doesn't "
+    "need to be on), switching parts with LB and RB. Each part has its own multiplier, and the "
+    "lowest part at each checkpoint sets the next cap. No failing, no solos, no saved scores; "
+    "disabled online. Applies next song");
+
+REXCVAR_DEFINE_BOOL(blitz_road, true, "Band3/Controllers",
+    "With gamepad_blitz, show drums, bass, guitar, and keys side by side like Rock Band Blitz, "
+    "each on its own colored road that lights up when the part reaches the multiplier limit. "
+    "When off, the highway shows only the part being played. Applies next song");
+
 REXCVAR_DEFINE_STRING(guitar_type, "auto", "Band3/Controllers",
     "What RB3 takes guitars for: auto = what each reports itself, rock_band = Rock Band "
     "guitars, whose pickup switch picks the overdrive effect, guitar_hero = Guitar Hero "
@@ -763,6 +784,27 @@ REXCVAR_DEFINE_BOOL(mouse_menus, true, "Band3/Controllers",
     "Use the mouse in the game's menus: pointing at a button or a list's row highlights it, "
     "left click selects (A), right click goes back (B), and the wheel moves up and down. "
     "Off during songs, where A and B are frets");
+
+REXCVAR_DEFINE_BOOL(touch_controls, band3::settings::kDefaultTouchControls, "Band3/Controllers",
+    "Play on a touch screen: tap notes as they reach the strike line (no strumming), and tap "
+    "menus to select. Plays as player 1's instrument (touch_instrument). On by default on "
+    "Android, off elsewhere. With two or more highways on screen, use touch_layout = wide");
+
+REXCVAR_DEFINE_STRING(touch_instrument, "guitar", "Band3/Controllers",
+    "Instrument played by touch with touch_controls: guitar (guitar and bass), drums (four pads "
+    "and kick), or keys (five-lane keys). Can also be switched from the button at the top of "
+    "menus. Pro parts aren't supported by touch")
+    .allowed({"guitar", "drums", "keys"});
+
+REXCVAR_DEFINE_STRING(touch_layout, "highway", "Band3/Controllers",
+    "Touch target layout with touch_controls: highway taps directly where notes cross the strike "
+    "line; wide places larger targets across the bottom of the screen for smaller screens or "
+    "multi-highway views")
+    .allowed({"highway", "wide"});
+
+REXCVAR_DEFINE_BOOL(touch_guides, true, "Band3/Controllers",
+    "Draw outlines around touch lanes during songs with touch_controls. When off, lanes only "
+    "appear while touched");
 
 REXCVAR_DEFINE_BOOL(keyboard_search, true, "Band3/Controllers",
     "Type on the song list to search it, as RB3Enhanced does on the Xbox 360. Needs a Rock "
@@ -1323,7 +1365,7 @@ REXCVAR_DEFINE_BOOL(music_read_ahead, true, "Band3/Advanced/Game code",
     "song not played lately comes from the drive, and an NVMe drive that has gone to sleep "
     "between two reads takes about 35 ms to wake (measured on a Steam Deck), so that frame "
     "takes 50 ms in place of 17. The game's own reads are unchanged and find the audio in the "
-    "system's file cache. Off, only the game reads");
+    "system's file cache. When off, only the game reads");
 
 REXCVAR_DEFINE_BOOL(fix_array_leak, true, "Band3/Advanced/Game code",
     "Free the copy the game's script command {array X} makes of an array X once nothing uses "
@@ -1469,10 +1511,10 @@ REXCVAR_DEFINE_BOOL(native_present_pipeline, false, "Band3/Advanced/Native rende
     "aren't released on this path)");
 
 REXCVAR_DEFINE_BOOL(native_upload_pipeline, true, "Band3/Advanced/Native renderer",
-    "With the native picture shown, on the upload path (Vulkan, where the window can't sample "
-    "the native renderer's frames in place), record the next frame while the GPU draws and "
-    "reads back the one before, so a frame costs the longer of its CPU and GPU time rather "
-    "than both; off waits for each frame and its read-back right after sending it");
+    "With the native picture shown, on the upload path (only where the window can't show the "
+    "native renderer's frames in place; the log says so), record the next frame while the GPU "
+    "draws and reads back the one before, so a frame costs the longer of its CPU and GPU time "
+    "rather than both; off waits for each frame and its read-back right after sending it");
 
 REXCVAR_DEFINE_BOOL(native_world_ahead, false, "Band3/Advanced/Native renderer",
     "Experimental: with RB3's even/odd rendering, draw each world frame's venue on the GPU "
@@ -1486,8 +1528,8 @@ REXCVAR_DEFINE_BOOL(native_world_ahead, false, "Band3/Advanced/Native renderer",
     "laptop's Radeon 680M at 60 Hz: 5 ms less latency, a sixth fewer repeated frames) and not "
     "on other GPUs, as on a fast desktop GPU at 120 Hz it made things worse. It sends GPU work "
     "it doesn't wait for, as the setup that once hung AMD GPUs did (not seen with this one). "
-    "Not with native_present_pipeline on, or on Linux native_upload_pipeline (on by default), "
-    "which wait differently");
+    "Not with native_present_pipeline on, or where frames are uploaded to the window with "
+    "native_upload_pipeline on, which wait differently");
 
 REXCVAR_DEFINE_BOOL(native_world_ahead_auto, true, "Band3/Advanced/Native renderer",
     "Draw the world ahead (native_world_ahead) by itself on an integrated GPU (one that shares "
@@ -1495,8 +1537,7 @@ REXCVAR_DEFINE_BOOL(native_world_ahead_auto, true, "Band3/Advanced/Native render
     "1920x1200, 60 Hz, a song's post frames went from 11.1 to 6.2 ms, latency from 22.5 to "
     "17.5 ms and repeated frames fell by a sixth, the picture the same. Not on other GPUs: a "
     "fast desktop one at 120 Hz did worse with it. native_world_ahead on draws it ahead on any "
-    "GPU either way; with this off, only that does. On Linux neither does while "
-    "native_upload_pipeline is on, its default. The log says which applied, with the GPU's "
+    "GPU either way; with this off, only that does. The log says which applied, with the GPU's "
     "name");
 
 // read by src/Render/query_answers.cpp and the sync-only GPU
@@ -1607,8 +1648,8 @@ REXCVAR_DEFINE_BOOL(native_view_song_memory, true, "Band3/Advanced/Native render
     "textures its later shots show for the first time, 90 for a second copy of the buffers its "
     "meshes go in, used in turn. Without it SDL_gpu may need another block of memory "
     "at a camera cut or when those buffers fill up, and then rearranges what it has for several frames, 10 to 30 ms each: a "
-    "stutter. Given back when the song ends. The picture is the same. Off takes memory only as "
-    "it's needed, as before, to compare; applies from the next song");
+    "stutter. Given back when the song ends. The picture is the same. When off, takes memory only "
+    "as needed; applies from the next song");
 
 REXCVAR_DEFINE_INT32(native_view_submit_points, 1, "Band3/Advanced/Native renderer",
     "Where the native renderer hands a frame to the GPU in parts, so the GPU draws the first "

@@ -19,7 +19,7 @@ env:
   # the release the rexglue port builds against (docs/port/rexglue-0.11.md)
   REXGLUE_SDK_TAG: v0.16.1
   REXGLUE_SDK_VERSION: 0.16.1
-  LLVM_VERSION: 22.1.8  # Windows' clang, as nightly.yml's
+  LLVM_VERSION: 23.1.2  # Windows' clang, as nightly.yml's
 
 jobs:
   unit-tests:
@@ -60,6 +60,9 @@ jobs:
             sdk: linux-amd64
           - os: windows-latest
             sdk: win-amd64
+          # as nightly.yml's untested macOS build
+          - os: macos-26
+            sdk: mac-arm64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -102,6 +105,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build clang-20 lld-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: brew install ninja pkg-config ffmpeg
+
       - name: Install Ninja
         if: runner.os == 'Windows'
         run: choco install ninja --no-progress -y
@@ -110,30 +117,33 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      # the SDK's own Windows toolchain (its setup-toolchain action), ahead of
-      # the runner's clang and anything the MSVC environment put on PATH: the
-      # SDK asks for clang 22 on Windows, as Visual Studio 2026's STL does
+      # ahead of the runner's clang, in a folder of its own, and of anything the
+      # MSVC environment put on PATH: the SDK asks for clang 22 or later on
+      # Windows, as Visual Studio 2026's STL does
       - name: Install LLVM (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $installer = "$env:RUNNER_TEMP\LLVM.exe"
-          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          $installer = "$env:RUNNER_TEMP\LLVM.msi"
+          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.msi"
           if ($LASTEXITCODE -ne 0) { throw "couldn't download LLVM $env:LLVM_VERSION" }
-          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\Program Files\LLVM" -Wait -PassThru
+          $install = Start-Process -FilePath msiexec.exe -ArgumentList "/i", $installer, "/qn", "/norestart", "INSTALL_ROOT=C:\LLVM" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "the LLVM installer failed with exit code $($install.ExitCode)" }
-          'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          & 'C:\Program Files\LLVM\bin\clang++.exe' --version
+          'C:\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & 'C:\LLVM\bin\clang++.exe' --version
 
       # -march as the presets (CMakePresets.json) build band3: the SDK's
-      # headers use SSSE3 and later intrinsics (rex/audio/conversion.h)
+      # headers use SSSE3 and later intrinsics (rex/audio/conversion.h). The
+      # macOS build is ARM's, for the preset's oldest macOS
       - name: Configure
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "13.3"
         run: >
           cmake -S tools/compile_check -B out/compile_check -G Ninja
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=${{ runner.os == 'Linux' && 'clang-20' || 'clang' }}
           -DCMAKE_CXX_COMPILER=${{ runner.os == 'Linux' && 'clang++-20' || 'clang++' }}
-          -DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3
+          ${{ runner.os != 'macOS' && '-DCMAKE_C_FLAGS=-march=x86-64-v3 -DCMAKE_CXX_FLAGS=-march=x86-64-v3' || '' }}
           -DCMAKE_PREFIX_PATH="$REXGLUE_SDK_ROOT"
           -DBAND3_REQUIRE_PIPEWIRE=ON
 

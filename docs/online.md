@@ -123,13 +123,13 @@ doesn't retry when the server refused the login: that needs a fix on your side.
 ### Checking your port
 
 Each time your game goes online, band3 asks a band3-rooms server to send a test packet to your
-public address, and the Rooms menu's bottom line says what came of it:
+public address and shows the result at the bottom of the Rooms menu:
 
 - `Port 9103: open`: friends elsewhere can reach your game.
 - `Port 9103: closed`: they can't, and a banner says so too. See
   [Port mapping](#port-mapping), then pick **CHECK PORT** to check again (at most every 30 s).
-- `Port 9103: this server can't check it`: the server isn't band3-rooms, or is an older one
-  (RBEnhanced's has no check).
+- `Port 9103: server doesn't support port checks`: the server isn't band3-rooms, or is an older
+  version (RBEnhanced's server doesn't support port checks).
 
 Through a band3-rooms on your own network, the check always says open, whatever the router
 does: it only means something with a server elsewhere. Every line the menu can show:
@@ -152,9 +152,9 @@ The log's `rooms:` lines follow the connection, each join and each port check.
 
 ## LAN Play (joining on the local network)
 
-band3s on the same network find each other by themselves: no code, no server, no router
-setup. A game that's hosting shows up in everyone else's **LAN GAMES** list, and picking it
-joins its band, through [Liveless](#liveless-online-play) as any other join does.
+band3 instances on the same network find each other automatically -- no room code, server, or
+router setup needed. Any hosting game appears in everyone else's **LAN GAMES** list, and selecting
+it joins the band over [Liveless](#liveless-online-play).
 
 **Setup:** turn on **Play online** (`liveless`) on every PC, name player 1's
 [profile](settings.md#profiles) (the name others see in the list), then restart. **Rooms**

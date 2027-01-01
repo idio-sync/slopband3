@@ -1,0 +1,106 @@
+# Calibration presets (docs/settings.md#calibration-presets): saving one,
+# switching in the menus, and switching during a song, which waits for its end.
+# Starts where boot.b3t leaves Rock Band 3 Deluxe, on a user data folder of its
+# own with two presets for no device in particular:
+#   mkdir out/test_calibration, with out/test_calibration/calibrations.toml holding
+#     [[preset]] name = "Test A", audio_lag = 12.0, video_lag = 35.0, crt = false
+#     [[preset]] name = "Test B", audio_lag = 40.0, video_lag = 80.0, crt = false
+#   (each key on its own line)
+#   python tools/band3ctl.py --port <n> launch --user-data out/test_calibration
+#   python tools/band3ctl.py window --pid <band3's pid> offscreen
+#   python tools/band3ctl.py --port <n> run tests/game/boot.b3t
+#   python tools/band3ctl.py --port <n> run tests/game/calibration_presets.b3t
+# The overlay only draws, and only takes keys, in a restored window, hence
+# `window offscreen`. `screenshot` is the game's picture, without it: take
+# `window shot <png>` during the sleeps marked "look" for the screens.
+#
+# What to look for in the log, in this order:
+# - "Calibration: opened from the pause menu"
+# - "calibration: 'Test A' in use: 12.0 ms audio, 35.0 ms video", right away,
+#   then "autosave: the game is saving" (at debug level) once its save is idle
+# - no line for Test B while the song plays; after it,
+#   "calibration: 'Test B' in use: 40.0 ms audio, 80.0 ms video"
+# and afterwards calibrations.toml has a third preset, "Third", with Test A's
+# numbers. Then launch again on the same folder (without --fresh): the
+# Calibration screen says Test B is in use before anything is picked.
+
+wait screen=hint_rb3_welcome_screen timeout=30s
+sleep 1s
+press green until screen=manage_band_screen timeout=30s
+sleep 1s
+press red until screen=main_hub_screen timeout=30s
+sleep 2s
+
+# the pause menu's fourth item; no preset goes with this setup, so Test A is
+# selected, and its box starts on Use
+bind pause_menu
+sleep 1s
+type {down} {down} {down} {enter}
+# look: both presets, Save this calibration, neither in use
+sleep 2s
+type {enter}
+# look: Use, Update to current numbers, Rename, Delete, Cancel
+sleep 2s
+type {enter}
+# look: Test A in use
+sleep 2s
+
+# saved under another name: the third row, the suggestion typed over
+type {down} {down} {enter}
+sleep 1s
+type Third
+# look: the name entry
+sleep 1s
+type {enter}
+# look: Third in the list, selected, and in use as Test A is
+sleep 2s
+type {esc}
+sleep 1s
+type {esc}
+sleep 1s
+expect screen=main_hub_screen
+
+# a song: Play Now, Quickplay, Choose Songs, 20th Century Boy, Guitar
+set autoplay true
+press green
+sleep 1500ms
+press green
+sleep 1500ms
+press green until screen=song_select_screen timeout=30s
+sleep 1s
+press down
+press down
+sleep 500ms
+press green until screen=part_difficulty_screen timeout=30s
+sleep 1500ms
+press green
+sleep 500ms
+press green
+wait in_game timeout=60s
+sleep 15s
+
+# Test B, with the song on: up from Test A or Third, whichever is selected
+bind pause_menu
+wait paused timeout=10s
+sleep 1s
+type {down} {down} {down} {enter}
+sleep 1s
+type {up} {up} {down} {enter}
+# look: "Applies after this song."
+sleep 2s
+type {enter}
+# look: Test B is next, Test A still in use
+sleep 2s
+type {esc}
+sleep 1s
+type {esc}
+sleep 2s
+
+# to the end of it, and out of the results
+wait screen~endgame timeout=400s
+set autoplay false
+sleep 5s
+press green until menus timeout=60s
+# look: the banner "Now using 'Test B'."
+sleep 5s
+screenshot calibration-after-song

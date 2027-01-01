@@ -656,8 +656,8 @@ void ContentImportFlow::AddCopy() {
     }
     Box box;
     box.title = "Add an Xbox 360 copy";
-    box.lines = {"Pick an .iso, a Games on Demand folder or an extracted folder.",
-                 "If a folder has several copies in it, they're all added."};
+    box.lines = {"Pick an .iso, a Games on Demand folder, or an extracted folder.",
+                 "Folders containing multiple copies add all of them at once."};
     box.options = {"Browse drives and folders", "Choose a folder...",
                    "Choose an .iso...", "Cancel"};
     box.cancel = 3;
@@ -1103,9 +1103,9 @@ void ContentImportFlow::ConfirmAndStartBuild(const std::vector<std::string>& gam
         if (host_.show_box) {
             host_.show_box(Box{
                 .title = "Rock Band 3 needed",
-                .lines = {"Venues, sounds, clothes and characters are made to fit your copy of "
-                          "Rock Band 3. Pick it first in the launcher: Set Up Rock Band 3, or "
-                          "Settings > Game > Game copy."},
+                .lines = {"Venues, sounds, clothes, and characters are built to match your copy of "
+                          "Rock Band 3. Pick it first in the launcher (Set Up Rock Band 3 or "
+                          "Settings > Game > Game copy)."},
                 .options = {"OK"},
                 .cancel = 0,
             });
@@ -1478,7 +1478,7 @@ void ContentImportFlow::ShowProgressBox() {
             progress_box_open_ = false;
             if (choice == 1) {
                 job->cancel.store(true);
-                if (host_.note) host_.note("Cancelling import...", true);
+                if (host_.note) host_.note("Canceling import...", true);
             }
         };
     } else {
@@ -1546,7 +1546,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
     if (done->kind == Job::Kind::kRuntime) {
         auto next = std::move(after_runtime_ready_);
         if (done->cancelled) {
-            if (host_.note) host_.note("Python runtime download cancelled", false);
+            if (host_.note) host_.note("Python runtime download canceled", false);
             return;
         }
         if (!done->error.empty()) {
@@ -1565,7 +1565,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
 
     if (done->kind == Job::Kind::kIdentify) {
         if (done->cancelled) {
-            if (host_.note) host_.note("Scan cancelled", false);
+            if (host_.note) host_.note("Scan canceled", false);
             return;
         }
         if (!done->error.empty()) {
@@ -1655,7 +1655,7 @@ void ContentImportFlow::FinishJob(std::shared_ptr<Job> done) {
     Reload();
     if (host_.changed) host_.changed();
     if (done->cancelled) {
-        if (host_.note) host_.note("Import cancelled; existing content stays intact", false);
+        if (host_.note) host_.note("Import canceled; existing content stays intact", false);
         return;
     }
 

@@ -138,6 +138,11 @@ constexpr Choice kPictureShapes[] = {
     {"true|*", "Fill"}, {"false|true", "Keep 16:9"}, {"false|false", "Stretch"}};
 
 // src/Input/mouse_cursor.h's
+// touch_instrument's and touch_layout's (src/Input/touch_play.h)
+constexpr Choice kTouchInstruments[] = {
+    {"guitar", "Guitar / Bass"}, {"drums", "Drums"}, {"keys", "Keys"}};
+constexpr Choice kTouchLayouts[] = {{"highway", "On the highway"}, {"wide", "Across the screen"}};
+
 constexpr Choice kMouseCursors[] = {
     {"show", "Show"}, {"idle", "Hide when still"}, {"hide", "Always hide"}};
 
@@ -146,7 +151,7 @@ constexpr Choice kLauncherWindows[] = {{"game", "Same as game"}, {"windowed", "W
 
 // game_version's (src/Content/game_version.h)
 constexpr Choice kGameVersions[] = {
-    {"auto", "Automatic"}, {"copy", "The copy's own"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
+    {"auto", "Automatic"}, {"copy", "From copy"}, {"tu5", "Title Update 5"}, {"deluxe", "Rock Band 3 Deluxe"}};
 // ui/theme.h's Look
 constexpr Choice kMenuStyles[] = {{"rb3", "Rock Band 3"}, {"simple", "Simple"}};
 
@@ -343,11 +348,13 @@ constexpr Choice kHttpAddresses[] = {
     {"127.0.0.1", "This PC only"},
 };
 
+constexpr Condition kWithTouch{"touch_controls", "true"};
 constexpr Condition kWithMidiDrums{"midi_drums", "true"};
 constexpr Condition kWithCasualTiming{"casual_timing", "true"};
 constexpr Condition kWithMidiKeys{"midi_keys", "true"};
 constexpr Condition kWithMidiGuitar{"midi_guitar", "true"};
 constexpr Condition kAsGuitar{"controller_type", "7"};
+constexpr Condition kWithBlitz{"gamepad_blitz", "true"};
 constexpr Condition kWithAutoStrum{"gamepad_auto_strum", "true"};
 constexpr Condition kWithKeyboard{"mnk_mode", "true"};
 constexpr Condition kWithUsbMics{"usb_mics", "true"};
@@ -398,12 +405,12 @@ constexpr Setting kSettings[] = {
     // Game
     {.cvar = "game_data_root", .category = kGame, .section = "Game files",
      .label = "Game copy", .widget = kPath, .launcher_only = true,
-     .about = "Your copy of Rock Band 3: a disc image (.iso), a Games on Demand copy, or a folder the "
-              "game was extracted to. band3 reads it where it is and never changes it."},
+     .about = "Your Rock Band 3 copy: an .iso disc image, Games on Demand folder, or extracted "
+              "disc folder. Read in place and never modified."},
     {.cvar = "game_version", .category = kGame, .section = "Game files", .label = "Game version",
      .widget = kCombo, .choices = kGameVersions, .launcher_only = true,
-     .about = "Which version's files play over your copy: Title Update 5 or Rock Band 3 Deluxe, added "
-              "here, or the copy's own when band3 can run them."},
+     .about = "Game update layered over your copy: Title Update 5, Rock Band 3 Deluxe, or built-in "
+              "files from your copy (when supported)."},
     {.cvar = "content_folders", .category = kGame, .section = "Folders", .label = "Song folders",
      .widget = kFolderList, .launcher_only = true,
      .about = "Folders of extra songs (customs, exports, and DLC), loose or in packages, "
@@ -440,8 +447,8 @@ constexpr Setting kSettings[] = {
               "when you press Play."},
     {.cvar = "update_check", .category = kGame, .section = "Startup",
      .label = "Check for updates", .widget = kCombo, .choices = kUpdateChecks,
-     .about = "Checks GitHub at startup for a newer band3 (nightly builds only), which it offers to install, "
-              "and tells you when your Rock Band 3 Deluxe is out of date. Nothing downloads until you confirm."},
+     .about = "Checks GitHub at startup for newer band3 nightly builds and outdated Rock Band 3 "
+              "Deluxe versions. Nothing downloads until you confirm."},
     {.cvar = "fast_start", .category = kGame, .section = "Startup",
      .label = "Skip splash screens", .widget = kCheckbox,
      .about = "Skips startup logos and goes straight to the title screen once loaded."},
@@ -747,11 +754,9 @@ constexpr Setting kSettings[] = {
      .label = "Compress character textures", .widget = kCheckbox, .renderers = kWithEmulatedGpu,
      .advanced = true,
      .about = "Saves video memory on character textures. Applies to characters loaded afterwards."},
-    // on Linux the upload path (native_upload_pipeline, on by default) never
-    // draws the world ahead, so the two rows would do nothing there
     {.cvar = "native_world_ahead_auto", .category = kGraphics, .section = "Performance",
      .label = "Draw ahead", .widget = kComboPair, .choices = kDrawAhead, .renderers = kWithNative,
-     .companion = "native_world_ahead", .advanced = true, .windows_only = true,
+     .companion = "native_world_ahead", .advanced = true,
      .note = "On is experimental. On fast GPUs at high refresh rates it may repeat more frames; "
              "band3 auto-checks and keeps whichever performs better",
      .about = "Draws the venue ahead of the next frame to reduce repeated frames and delay. Auto "
@@ -880,24 +885,22 @@ constexpr Setting kSettings[] = {
     // Song mix
     {.cvar = "mix_drums", .category = kSongMix, .section = "Instruments", .label = "Drums",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The drums on the recording."},
+     .about = "Recorded drum track volume."},
     {.cvar = "mix_bass", .category = kSongMix, .section = "Instruments", .label = "Bass",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The bass on the recording."},
+     .about = "Recorded bass track volume."},
     {.cvar = "mix_guitar", .category = kSongMix, .section = "Instruments", .label = "Guitar",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The guitar on the recording."},
+     .about = "Recorded guitar track volume."},
     {.cvar = "mix_keys", .category = kSongMix, .section = "Instruments", .label = "Keys",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The keys on the recording, in songs that have a keys part."},
-    {.cvar = "mix_vocals", .category = kSongMix, .section = "Everything else", .label = "Vocals",
+     .about = "Recorded keys track volume (for songs with keys)."},
+    {.cvar = "mix_vocals", .category = kSongMix, .section = "Vocals and backing", .label = "Vocals",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "The singer on the recording. Turn it down to hear yourself. Your own mic "
-              "isn't affected."},
-    {.cvar = "mix_backing", .category = kSongMix, .section = "Everything else", .label = "Backing",
+     .about = "Recorded vocal track volume. Lower to hear yourself better; doesn't affect your mic."},
+    {.cvar = "mix_backing", .category = kSongMix, .section = "Vocals and backing", .label = "Backing",
      .widget = kIntSlider, .range = Range{0, 100, 5}, .unit = "%", .level_bar = true,
-     .about = "Everything that isn't one of the parts above. In songs with a single full "
-              "mix, this is the whole song."},
+     .about = "All other audio in the recording (or the entire song for single-track mixes)."},
 
     // Controllers
     {.cvar = "controller_type", .category = kControllers, .section = "Instruments",
@@ -914,8 +917,8 @@ constexpr Setting kSettings[] = {
      .about = "Input driver used to read controllers. Only change if a controller isn't detected."},
     {.cvar = "hid_instruments", .category = kControllers, .section = "Instruments",
      .label = "Other console instruments", .widget = kCheckbox, .advanced = true,
-     .about = "Maps PlayStation, Wii, and Xbox One Rock Band USB dongles, and PS3 and PC Guitar "
-              "Hero guitars, to Xbox 360 instruments. Leave on unless troubleshooting."},
+     .about = "Maps PlayStation, Wii, and Xbox One Rock Band dongles, plus PS3 and PC Guitar Hero "
+              "guitars, to Xbox 360 instruments. Leave on unless troubleshooting."},
     {.cvar = "left_stick_deadzone_percentage", .category = kControllers, .section = "Instruments",
      .label = "Left stick deadzone", .widget = kPercentSlider, .range = Range{0, 1, 0.01},
      .advanced = true,
@@ -958,6 +961,23 @@ constexpr Setting kSettings[] = {
      .label = "Pause menu stick shortcut", .widget = kCheckbox,
      .about = "Hold both stick clicks for a second to open the pause menu (or both stick clicks "
               "+ LB for Instrument Lab)."},
+    {.cvar = "touch_controls", .category = kControllers, .section = "Touch screen",
+     .label = "Touch controls", .widget = kCheckbox,
+     .about = "Tap notes as they hit the bottom of the highway (no strumming). In menus, tap to "
+              "select. Plays as player 1."},
+    {.cvar = "touch_instrument", .category = kControllers, .section = "Touch screen",
+     .label = "Touch instrument", .widget = kCombo, .choices = kTouchInstruments,
+     .shown_when = kWithTouch,
+     .about = "Instrument played by touch (Pro parts aren't supported)."},
+    {.cvar = "touch_layout", .category = kControllers, .section = "Touch screen",
+     .label = "Touch lanes", .widget = kCombo, .choices = kTouchLayouts,
+     .shown_when = kWithTouch,
+     .about = "Tap directly on the highway, or use wider lanes across the bottom of the screen "
+              "(recommended with two or more highways)."},
+    {.cvar = "touch_guides", .category = kControllers, .section = "Touch screen",
+     .label = "Show lane outlines", .widget = kCheckbox, .shown_when = kWithTouch,
+     .about = "Draws outlines around touch lanes during songs. When off, lanes only appear while "
+              "touched."},
     {.cvar = "gamepad_auto_strum", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum", .widget = kCheckbox, .shown_when = kAsGuitar,
      .about = "Strums automatically whenever you press a fret on a gamepad or keyboard. "
@@ -965,8 +985,22 @@ constexpr Setting kSettings[] = {
     {.cvar = "gamepad_strum_delay_ms", .category = kControllers, .section = "Gamepad as a guitar",
      .label = "Auto-strum delay", .widget = kIntSlider, .range = Range{0, 60, 1}, .unit = "ms",
      .shown_when = kWithAutoStrum,
-     .about = "Wait time before strumming. Best at 0, for chords too: a delay makes fast notes "
-              "drop."},
+     .about = "Delay before auto-strumming (0 ms recommended, even for chords; higher values can "
+              "drop fast notes)."},
+    {.cvar = "gamepad_two_lanes", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Two lanes (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
+     .about = "Plays guitar and bass on two lanes like Rock Band Blitz (d-pad for left, A/B/X/Y "
+              "for right, no strumming). Scores aren't saved; real guitars are unaffected. "
+              "Disabled online. Applies next song."},
+    {.cvar = "gamepad_blitz", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Blitz (experimental)", .widget = kCheckbox, .shown_when = kAsGuitar,
+     .about = "Solo Rock Band Blitz-style mode on guitar or bass: LB/RB switches between drums, "
+              "bass, guitar, and keys, each with its own multiplier. Quickplay only; scores "
+              "aren't saved. Applies next song."},
+    {.cvar = "blitz_road", .category = kControllers, .section = "Gamepad as a guitar",
+     .label = "Blitz side-by-side highways", .widget = kCheckbox, .shown_when = kWithBlitz,
+     .about = "Shows every part at once in its own color, like Rock Band Blitz. When off, you "
+              "only see the part you're playing. Applies next song."},
     // the SDK's keyboard driver
     {.cvar = "mnk_mode", .category = kControllers, .section = "Keyboard",
      .label = "Play with keyboard", .widget = kCheckbox,
@@ -1443,8 +1477,8 @@ constexpr SettingsPage kPages[] = {
               "picture geometry.",
      .shows = "crt_output"},
     {.page = kSongMix, .parent = kAudio, .section = "Output", .label = "Song mix",
-     .about = "How loud each part of a song's recording plays: drums, bass, guitar, keys, vocals, "
-              "and backing."},
+     .about = "Adjust volume levels for each part of a song's recording: drums, bass, guitar, "
+              "keys, vocals, and backing."},
     {.page = kGamepadButtons, .parent = kControllers, .section = "Gamepad as a guitar",
      .label = "Gamepad buttons",
      .about = "Fret, strum, and whammy bindings when using a gamepad as a guitar."},
@@ -1616,7 +1650,7 @@ std::string_view CategoryAbout(Category category) {
     case Category::kCrt:
         return "Play on a CRT TV via a MiSTer running the Groovy_MiSTer core.";
     case Category::kSongMix:
-        return "How loud each part of a song's recording plays.";
+        return "Adjust volume levels for each part of a song's recording.";
     case Category::kGamepadButtons:
         return "Fret, strum, and whammy bindings when using a gamepad as a guitar. Menus stay unchanged.";
     case Category::kKeyboardKeys:
@@ -2033,7 +2067,7 @@ std::optional<std::string> SettingsModel::SectionNote(Category category,
     }
     // the game has its folders: the game data, the user data and the songs
     if (env_.in_game && category == Category::kGame && section == "Game files") {
-        return "The game is running from these; change them from the launcher.";
+        return "Game files are loaded at startup; change them from the launcher.";
     }
     if (env_.in_game && category == Category::kGame && section == "Folders") {
         return "Folders are loaded at startup; change them from the launcher. New songs added to "

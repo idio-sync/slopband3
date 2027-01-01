@@ -78,6 +78,7 @@
 #include "src/Net/online_hooks.h"
 #include "src/Net/port_mapping.h"
 #include "src/Net/song_requests.h"
+#include "src/app_folder.h"
 #include "src/Render/capture_file.h"
 #include "src/Render/frame_compose.h"
 #include "src/Render/gpu_skip.h"
@@ -414,7 +415,7 @@ public:
 
     std::string RecordAudio(const std::string& name, std::chrono::milliseconds length,
                             std::string& path) override {
-        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path dir = band3::AppFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path out = dir / ((name.empty() ? TimestampName() : name) + ".wav");
@@ -438,7 +439,7 @@ public:
             native ? NativePicture(rgba, width, height) : EmulatedPicture(rgba, width, height);
         if (!error.empty()) return error;
 
-        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path dir = band3::AppFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path = dir / ((name.empty() ? TimestampName() : name) + ".png");
@@ -532,7 +533,7 @@ public:
         if (!shot_error.empty()) return shot_error;
         out.emulated_passes_dropped = render::GetGpuSkipStats().passes_dropped;
         const std::filesystem::path path =
-            rex::platform::GetExecutableFolder() / "screenshots" / (file + ".cap");
+            band3::AppFolder() / "screenshots" / (file + ".cap");
         if (!render::SaveCapture(path.string(), *frame)) return "couldn't write " + path.string();
         out.capture_path = path.string();
         out.frame = frame->frame;
@@ -743,7 +744,7 @@ public:
                                        : (again ? ".gpu.L.kept.png" : ".gpu.L.png");
                 if (render::GpuRenderer::Get().DownloadOutput(render::GpuRenderer::EyeSlot(e),
                                                               eye_rgba, w, h))
-                    render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                    render::WritePng((band3::AppFolder() / "screenshots" /
                                       (file + suffix))
                                          .string(),
                                      eye_rgba, w, h);
@@ -781,7 +782,7 @@ public:
             const char* suffix = e ? (again ? ".gpu.R.kept.png" : ".gpu.R.png")
                                    : (again ? ".gpu.L.kept.png" : ".gpu.L.png");
             if (drew)
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + suffix))
                                      .string(),
                                  eye_rgba, eo.width, eo.height);
@@ -1095,7 +1096,7 @@ public:
             vr.insert(vr.size() - 1, extra);
         }
         // and beside the pictures, for tools/vr_window_check.py
-        std::ofstream(rex::platform::GetExecutableFolder() / "screenshots" /
+        std::ofstream(band3::AppFolder() / "screenshots" /
                       (file + ".vr.json"))
             << vr;
         if (with_centre) {
@@ -1113,7 +1114,7 @@ public:
             render::GpuStats centre_stats;
             if (render::GpuRenderer::Get().RenderFrame(eye_frame, co, centre_rgba,
                                                        centre_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.C.png"))
                                      .string(),
                                  centre_rgba, kCentreSize, kCentreSize);
@@ -1127,7 +1128,7 @@ public:
             std::vector<uint32_t> world_rgba;
             render::GpuStats world_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, wo, world_rgba, world_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.eyes.png"))
                                      .string(),
                                  world_rgba, wo.width, wo.height);
@@ -1153,7 +1154,7 @@ public:
             render::GpuStats hud_stats;
             if (render::GpuRenderer::Get().RenderFrame(shift ? moved : frame, ho, hud_rgba,
                                                        hud_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.hud.png"))
                                      .string(),
                                  hud_rgba, eye_w, eye_h);
@@ -1202,7 +1203,7 @@ public:
         const bool ready = GpuReady(CaptureOptions(1280, 720));
         if (!ready) return "no GPU device for the native view (see the log)";
         const std::filesystem::path path =
-            rex::platform::GetExecutableFolder() / "screenshots" / (name + ".cap");
+            band3::AppFolder() / "screenshots" / (name + ".cap");
         auto frame = render::LoadCapture(path.string());
         if (!frame) return "couldn't read " + path.string();
         render::vr::Anchor at;
@@ -1234,7 +1235,7 @@ public:
             return "native_view_backend is " + REXCVAR_GET(native_view_backend);
         const bool ready = GpuReady(CaptureOptions(1280, 720));
         if (!ready) return "no GPU device for the native view (see the log)";
-        const std::filesystem::path folder = rex::platform::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path folder = band3::AppFolder() / "screenshots";
         auto frame = render::LoadCapture((folder / (name + ".cap")).string());
         if (!frame) return "couldn't read " + (folder / (name + ".cap")).string();
         const render::RasterOptions options = CaptureOptions(1280, 720);
@@ -1285,12 +1286,14 @@ public:
         }
         return std::format(
             "{{\"size\":[{},{}],\"rounds\":{},\"timed\":{},\"gpu_ms\":{:.4f},\"ms\":{:.3f},"
-            "\"record_ms\":{:.3f},\"draws\":{:.0f},\"variant_draws\":{:.0f},\"gpu\":{{{}}}}}",
+            "\"plan_ms\":{:.3f},\"record_ms\":{:.3f},\"draws\":{:.0f},\"variant_draws\":{:.0f},"
+            "\"gpu\":{{{}}}}}",
             width, height, got.size(), got[0].gpu_timed ? "true" : "false",
             mid([](const render::GpuStats& g) {
                 return g.gpu_total_ms - g.gpu_ms[render::gpu_timing::kReadback];
             }),
             mid([](const render::GpuStats& g) { return g.ms; }),
+            mid([](const render::GpuStats& g) { return g.plan_ms; }),
             mid([](const render::GpuStats& g) { return g.record_ms; }),
             mid([](const render::GpuStats& g) { return g.draws; }),
             mid([](const render::GpuStats& g) { return g.variant_draws; }), parts);
@@ -1346,7 +1349,7 @@ public:
                         render::RasterOptions options, std::vector<uint32_t>& rgba,
                         const render::GpuStats& stats, CaptureInfo& out) {
         const std::filesystem::path path =
-            rex::platform::GetExecutableFolder() / "screenshots" / (file + ".gpu.png");
+            band3::AppFolder() / "screenshots" / (file + ".gpu.png");
         if (!render::WritePng(path.string(), rgba, options.width, options.height)) {
             out.gpu_error = "couldn't write " + path.string();
             return;
@@ -1363,7 +1366,7 @@ public:
                 std::vector<uint32_t> px;
                 render::GpuStats ks;
                 if (render::GpuRenderer::Get().RenderFrame(frame, ko, px, ks))
-                    render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                    render::WritePng((band3::AppFolder() / "screenshots" /
                                       (file + (keep ? ".gpu.kept.png" : ".gpu.unkept.png")))
                                          .string(),
                                      px, options.width, options.height);
@@ -1377,7 +1380,7 @@ public:
             std::vector<uint32_t> px;
             render::GpuStats vs;
             if (render::GpuRenderer::Get().RenderFrame(frame, vo, px, vs))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.novariants.png"))
                                      .string(),
                                  px, options.width, options.height);
@@ -1414,7 +1417,7 @@ public:
             render::ScaleForPicture(presented);
             std::vector<uint32_t> big;
             render::GpuStats presented_stats;
-            const std::filesystem::path big_path = rex::platform::GetExecutableFolder() /
+            const std::filesystem::path big_path = band3::AppFolder() /
                                                    "screenshots" / (file + ".gpu.presented.png");
             if (render::GpuRenderer::Get().RenderFrame(frame, presented, big, presented_stats) &&
                 render::WritePng(big_path.string(), big, pw, ph))
@@ -1429,7 +1432,7 @@ public:
             render::GpuStats view_stats;
             if (!render::GpuRenderer::Get().RenderFrame(frame, options, rgba, view_stats)) break;
             render::WritePng(
-                (rex::platform::GetExecutableFolder() / "screenshots" / (file + suffix)).string(),
+                (band3::AppFolder() / "screenshots" / (file + suffix)).string(),
                 rgba, options.width, options.height);
         }
         // and, sampling the textures as it did before the game's samplers,
@@ -1440,7 +1443,7 @@ public:
             options.filtering = false;
             render::GpuStats nearest_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, nearest_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.nearest.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1453,7 +1456,7 @@ public:
             options.instancing = false;
             render::GpuStats uninstanced_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, uninstanced_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.uninstanced.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1465,7 +1468,7 @@ public:
             options.hoist_passes = false;
             render::GpuStats unhoisted_stats;
             if (render::GpuRenderer::Get().RenderFrame(frame, options, rgba, unhoisted_stats))
-                render::WritePng((rex::platform::GetExecutableFolder() / "screenshots" /
+                render::WritePng((band3::AppFolder() / "screenshots" /
                                   (file + ".gpu.unhoisted.png"))
                                      .string(),
                                  rgba, options.width, options.height);
@@ -1557,12 +1560,24 @@ public:
         return content::AddLivePackages({rex::string::to_path(file)});
     }
 
+    std::string DropFiles(const std::vector<std::string>& files) override {
+        if (!harness_input::HasWindow()) return "no window";
+        return harness_input::DropFiles(files) ? std::string() : "SDL's event queue refused the event";
+    }
+    content::drop::Status DropStatus() override { return content::drop::CurrentStatus(); }
+    std::string AnswerDrop(content::drop::Reply reply) override {
+        const auto question = content::drop::Pending();
+        if (!question) return "nothing's asked";
+        content::drop::Answer(question->id, reply);
+        return {};
+    }
+
     // the VR frames' timing ring, written whole (a header alone without VR)
     std::string VrFrames(const std::string& name, VrFramesInfo& out) override {
         render::xr::Session& xs = render::xr::Session::Get();
         out.state = xs.GetStats().state;
         const std::string csv = xs.FramesCsv(out.frames);
-        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "logs";
+        const std::filesystem::path dir = band3::AppFolder() / "logs";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path =
@@ -1604,7 +1619,7 @@ public:
         uint32_t height = 0;
         if (!groovy::CrtShot(woven, picture, height)) return "no CRT fields sent yet";
         const std::string name = args.size() > 1 ? std::string(args[1]) : TimestampName();
-        const std::filesystem::path dir = rex::platform::GetExecutableFolder() / "screenshots";
+        const std::filesystem::path dir = band3::AppFolder() / "screenshots";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const std::filesystem::path path = dir / (name + ".png");
@@ -2131,7 +2146,8 @@ private:
         for (int i = 0; i < P::kNumSteps; i++)
             if (p.step_calls[i])
                 c.counts.emplace_back(std::string(P::kStepNames[i]) + "_n", p.step_calls[i]);
-        c.sizes = {{"rts", p.rts}, {"geoms", p.geoms}, {"texs", p.texs}, {"map_texs", p.map_texs}};
+        c.sizes = {{"rts", p.rts}, {"geoms", p.geoms}, {"texs", p.texs}, {"map_texs", p.map_texs},
+                   {"deferred_waiting", uint64_t(render::DeferredWork::Waiting())}};
         return c;
     }
 

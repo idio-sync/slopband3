@@ -107,6 +107,10 @@ bool SetFlagByName(std::string_view name, std::string_view value);
 // a value a higher source already set is kept, and that counts as success
 bool SetFlagFromCommandLine(std::string_view name, std::string_view value);
 std::string GetFlagByName(std::string_view name);
+// A path setting's value may name other settings, as the user data folder's
+// default does ({app.root}/user), and GetFlagByName gives it as written. This
+// gives the path it stands for; every other value as GetFlagByName does.
+std::string GetFlagResolved(std::string_view name);
 Source GetFlagSource(std::string_view name);
 
 template <typename T>

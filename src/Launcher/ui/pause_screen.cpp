@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cmath>
 #include "keyboard_actions.h"
+#include "pause_layout.h"
 #include "src/Launcher/launcher_style.h"
 #include "widgets.h"
 
@@ -32,6 +33,7 @@ void PauseScreen::Back() { Handle(Action::kBack); }
 std::vector<PauseScreen::Entry> PauseScreen::Entries() const {
     std::vector<Entry> out{{Item::kResume, "Resume"}, {Item::kSettings, "Settings"}};
     if (host_.profiles) out.push_back({Item::kProfiles, "Profiles"});
+    if (host_.calibration) out.push_back({Item::kCalibration, "Calibration"});
     out.push_back({Item::kInstrumentLab, "Instrument Lab"});
     if (host_.rooms_on && host_.rooms_on()) {
         out.push_back({Item::kRooms, host_.lan_only && host_.lan_only() ? "LAN Play" : "Rooms"});
@@ -83,6 +85,9 @@ void PauseScreen::Pick(Item item) {
     case Item::kProfiles:
         if (host_.profiles) host_.profiles();
         break;
+    case Item::kCalibration:
+        if (host_.calibration) host_.calibration();
+        break;
     case Item::kInstrumentLab:
         if (host_.instrument_lab) host_.instrument_lab();
         break;
@@ -100,9 +105,9 @@ void PauseScreen::Pick(Item item) {
                 .chosen = [this](int choice) {
                     if (choice == 0 && host_.quit) host_.quit();
                 }};
-        if (host_.in_song && host_.in_song()) box.lines.push_back("The song you're playing isn't kept.");
+        if (host_.in_song && host_.in_song()) box.lines.push_back("Progress in the current song won't be saved.");
         if (host_.unsaved_settings && host_.unsaved_settings()) {
-            box.lines.push_back("Your settings changes aren't saved.");
+            box.lines.push_back("Unsaved settings changes will be lost.");
         }
         box_ = std::move(box);
         shown_frame_ = ImGui::GetFrameCount();
@@ -144,19 +149,22 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
         if (fade_start_ == -2) fade_start_ = now;
         const float dark = fade_start_ < 0 ? 1.0f : FadeIn(fade_start_, now);
         dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, int(158 * dark)));
-        const ImVec2 min = at(470, 220), max = at(810, 220 + 40 + 44 * count + 22);
+        const float top = PauseBoxTop(count), first_item = top + kPauseBoxHead;
+        const ImVec2 min = at(470, top), max = at(810, top + PauseBoxHeight(count));
         DrawPanel(dl, min, max, skin_);
         const TextStyle style = kCaps(34);
         Rect bar;
         if (box_) {
             glide_.Reset();
         } else {
-            bar = glide_.Follow(ToRect(at(482, 260 + 44.0f * selected_), at(798, 260 + 44.0f * selected_ + 42)),
+            bar = glide_.Follow(ToRect(at(482, first_item + kPauseItemPitch * selected_),
+                                       at(798, first_item + kPauseItemPitch * selected_ + kPauseItemHeight)),
                                 ImGui::GetTime());
             DrawHighlight(dl, RectMin(bar), RectMax(bar), skin_);
         }
         for (int i = 0; i < count; i++) {
-            const ImVec2 imin = at(482, 260 + 44.0f * i), imax = at(798, 260 + 44.0f * i + 42);
+            const float item_top = first_item + kPauseItemPitch * float(i);
+            const ImVec2 imin = at(482, item_top), imax = at(798, item_top + kPauseItemHeight);
             const char* label = entries_[i].label.c_str();
             const float w = TextWidth(style, label);
             SplitByBar(dl, imin, imax, bar, [&](bool lit) {
@@ -169,7 +177,7 @@ void PauseScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
             }
         }
         const HelpItem help[] = {{HelpButton::kA, "Select"}, {HelpButton::kB, box_ ? "Back" : "Resume"}};
-        const int hovered = DrawHelpBar(dl, ImVec2(0, at(0, 664).y), io.DisplaySize, help, keyboard_hints_,
+        const int hovered = DrawHelpBar(dl, ImVec2(0, at(0, kPauseHelpTop).y), io.DisplaySize, help, keyboard_hints_,
                                         false, skin_);
         if (box_) {
             const int option = DrawBox(dl, ImVec2(0, 0), io.DisplaySize, *box_, skin_);

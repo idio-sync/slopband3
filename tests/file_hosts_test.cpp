@@ -20,6 +20,10 @@ TEST_CASE("the sites band3 downloads from, by their links") {
     CHECK(HostOf("https://www.dropbox.com/scl/fi/abc/song_rb3con?rlkey=x&dl=0") == Host::kDropbox);
     CHECK(HostOf("https://www.dingorb.com/?id=684d86be35cba8585569891a") == Host::kDingo);
     CHECK(HostOf("https://bit.ly/default2rbcustom") == Host::kShortLink);
+    // band3 unpacks a zip
+    CHECK(HostOf("https://www.mediafire.com/file/abc/pack.ZIP/file") == Host::kMediaFire);
+    CHECK(HostOf("https://www.dropbox.com/s/abc/pack.zip?dl=0") == Host::kDropbox);
+    CHECK(HostOf("https://rhythmverse.co/download_file/u/a1/pack.zip") == Host::kRhythmVerse);
     CHECK(HostOf("http://bit.ly/onlyaladrbcustom") == Host::kShortLink);
 }
 
@@ -28,7 +32,7 @@ TEST_CASE("folders, archives, encrypted and unknown sites aren't downloaded from
           Host::kNone);
     CHECK(HostOf("https://www.mediafire.com/folder/abc/Packs") == Host::kNone);
     CHECK(HostOf("https://www.mediafire.com/file/abc/x.rar") == Host::kNone);
-    CHECK(HostOf("https://www.mediafire.com/file/abc/pack.ZIP/file") == Host::kNone);
+    CHECK(HostOf("https://www.mediafire.com/file/abc/pack.RAR/file") == Host::kNone);
     CHECK(HostOf("https://www.dropbox.com/s/abc/pack.7z?dl=0") == Host::kNone);
     CHECK(HostOf("https://mega.nz/#!eCxBVTbR!dHWJIJAL") == Host::kNone);
     CHECK(HostOf("http://marketplace.xbox.com/en-US/games/offers/0CCFF15A") == Host::kNone);
@@ -106,9 +110,11 @@ TEST_CASE("dingorb's song list gives a song's file on Drive") {
     CHECK_FALSE(DingoDriveUrl("not json", "684d86be35cba8585569891a"));
 }
 
-TEST_CASE("a package's first bytes") {
-    CHECK(LooksLikePackage("CON \x01\x02"));
-    CHECK(LooksLikePackage("LIVE"));
-    CHECK_FALSE(LooksLikePackage("<!DOCTYPE html>"));
-    CHECK_FALSE(LooksLikePackage(""));
+TEST_CASE("a package's or a zip's first bytes") {
+    CHECK(LooksLikeSongs("PK\x03\x04"));
+    CHECK_FALSE(LooksLikeSongs("Rar!"));
+    CHECK(LooksLikeSongs("CON \x01\x02"));
+    CHECK(LooksLikeSongs("LIVE"));
+    CHECK_FALSE(LooksLikeSongs("<!DOCTYPE html>"));
+    CHECK_FALSE(LooksLikeSongs(""));
 }

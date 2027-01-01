@@ -309,6 +309,20 @@ public:
         added_content = file;
         return file == "D:/songs/new song" ? 1 : 0;
     }
+    // drop: the files, and what drop_status and drop_answer give
+    std::vector<std::string> dropped;
+    band3::content::drop::Status drop_status;
+    std::optional<band3::content::drop::Reply> drop_reply;
+    std::string DropFiles(const std::vector<std::string>& files) override {
+        dropped = files;
+        return {};
+    }
+    band3::content::drop::Status DropStatus() override { return drop_status; }
+    std::string AnswerDrop(band3::content::drop::Reply reply) override {
+        if (!drop_status.asking) return "nothing's asked";
+        drop_reply = reply;
+        return {};
+    }
     // vr_eyes: the names and anchor asked for
     std::string vr_eyes_args;
     std::string VrEyes(const std::string& name, const std::string& out,
@@ -1350,6 +1364,24 @@ TEST_CASE("add_content adds a package, its path whole") {
     CHECK(game.added_content == "D:/songs/new song");
     CHECK(RunCommand("add_content D:/songs/old", game) == "{\"ok\":true,\"added\":0}");
     CHECK_FALSE(Ok(RunCommand("add_content", game)));
+}
+
+TEST_CASE("drop gives the window its files, and drop_status what came of them") {
+    FakeGame game;
+    CHECK(RunCommand("drop D:/my songs/a.zip|D:/b", game) == "{\"ok\":true,\"dropped\":2}");
+    CHECK(game.dropped == std::vector<std::string>{"D:/my songs/a.zip", "D:/b"});
+    CHECK_FALSE(Ok(RunCommand("drop", game)));
+
+    game.drop_status = {.done = 1, .added = 2, .line = "Added 2 songs: A and B."};
+    CHECK(RunCommand("drop_status added=2 busy=false", game) ==
+          "{\"ok\":true,\"drop\":{\"busy\":false,\"asking\":false,\"waiting\":0,\"done\":1,\"added\":2,"
+          "\"converting\":0,\"already\":0,\"versions\":0,\"failed\":0,\"line\":\"Added 2 songs: A and B.\"}}");
+    CHECK_FALSE(Ok(RunCommand("drop_status added=1", game)));
+    CHECK_FALSE(Ok(RunCommand("drop_answer copy", game)));
+    game.drop_status.asking = true;
+    CHECK(Ok(RunCommand("drop_answer copy", game)));
+    CHECK(game.drop_reply == band3::content::drop::Reply::kCopy);
+    CHECK_FALSE(Ok(RunCommand("drop_answer maybe", game)));
 }
 
 TEST_CASE("folders reports the folders the game runs with") {

@@ -111,7 +111,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
     CHECK(Sections(Category::kGraphics) == Names{"Renderer", "Quality", "Effects", "Performance"});
     CHECK(Sections(Category::kAudio) == Names{"Output", "Sounds", "Microphones"});
     CHECK(Sections(Category::kControllers) ==
-          Names{"Instruments", "Menus", "Gamepad as a guitar", "Keyboard", "MIDI"});
+          Names{"Instruments", "Menus", "Touch screen", "Gamepad as a guitar", "Keyboard", "MIDI"});
     CHECK(Sections(Category::kVideos) == Names{"Playback", "Visualizers", "Finding videos"});
     CHECK(Sections(Category::kLights) == Names{"Stage Kits", "RB3E events", "Wi-Fi hotspot"});
     CHECK(Sections(Category::kOnline) == Names{"Online play", "Connect by address", "GoCentral"});
@@ -122,7 +122,7 @@ TEST_CASE("each category's sections are the redesign's, in order") {
                                                  "Music Videos", "Other Apps"});
     CHECK(Sections(Category::kVr) == Names{"VR headset"});
     CHECK(Sections(Category::kCrt) == Names{"MiSTer", "Picture"});
-    CHECK(Sections(Category::kSongMix) == Names{"Instruments", "Everything else"});
+    CHECK(Sections(Category::kSongMix) == Names{"Instruments", "Vocals and backing"});
     CHECK(Sections(Category::kGamepadButtons) == Names{"Frets", "Strum and whammy"});
     CHECK(Sections(Category::kKeyboardKeys) == Names{"Playing", "Other buttons"});
 }
@@ -151,6 +151,8 @@ TEST_CASE("an advanced row shows on Advanced under its own category's name, not 
 TEST_CASE("the settings once generated into More settings have places of their own") {
     const std::map<std::string_view, std::pair<Category, std::string_view>> places = {
         {"mouse_menus", {Category::kControllers, "Menus"}},
+        {"touch_controls", {Category::kControllers, "Touch screen"}},
+        {"touch_layout", {Category::kControllers, "Touch screen"}},
         {"keyboard_search", {Category::kControllers, "Menus"}},
         {"menu_shortcut", {Category::kControllers, "Menus"}},
         {"midi_drums_notes", {Category::kControllers, "MIDI"}},

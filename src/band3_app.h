@@ -35,6 +35,7 @@
 #include "bug_report.h"
 #include "build_tag.h"
 #include "close_guard.h"
+#include "drop_events.h"
 #include "config.h"
 #include "crash_trace.h"
 #include "game_writes.h"
@@ -58,6 +59,8 @@
 #include "Content/game_song_list.h"
 #include "Content/live_content.h"
 #include "Content/content_import.h"
+#include "Content/drop_runner.h"
+#include "Content/profiles.h"
 #include "Content/save_import.h"
 #include "Audio/music_readahead.h"
 #include "Hooks/deluxe_settings.h"
@@ -77,6 +80,7 @@
 #include "Hooks/profile_xam.h"
 #include "Input/keyboard_search_driver.h"
 #include "Input/mouse_menus_driver.h"
+#include "Input/touch_driver.h"
 #include "Input/v011/band3_input_driver.h"
 #include "Render/v011/band3_gpu_driver.h"
 #include "Render/v011/resolution_scale.h"
@@ -102,8 +106,10 @@
 #include "sdk_compat/legacy_options.h"
 #include "Test/test_server.h"
 #include "Video/music_video_icon.h"
+#include "Content/autochart.h"
 #include "sdk_compat/cvar.h"
 #include "sdk_compat/filesystem.h"
+#include "sdk_compat/folders.h"
 #include "sdk_compat/kernel.h"
 #include "sdk_compat/ui_host.h"
 
@@ -159,7 +165,7 @@ class Band3App : public rex::app::TitleApp {
     from_ini("app.cache_root", band3::ReadIniString("cache_root"));
     // the folders with nothing set in band3.toml, the environment or the
     // command line, which apply after this: the launcher's defaults
-    default_folders_ = {rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")),
+    default_folders_ = {rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")),
                         band3::sdk::UserRoot()};
     for (const auto& d : band3::settings::kStartupDefaults) {
       (void)settings.SetText(rex::SettingLayer::kTitle, d.cvar, d.value);
@@ -219,6 +225,9 @@ class Band3App : public rex::app::TitleApp {
   // have applied and before its modules start, which fixes its folders: the one
   // place to resolve band3.toml's relative ones.
   rex::platform::CrashReporterOptions GetCrashOptions() override {
+#ifdef __ANDROID__
+    band3::crash_trace::UseAppFolder();
+#endif
     // --settings_reference=<file>: write it and quit, before a window, the GPU
     // or a pad is opened (package.py runs it, on CI's screenless machines too)
     // and so without the two settings the SDK's SDL drivers register later
@@ -227,7 +236,7 @@ class Band3App : public rex::app::TitleApp {
     }
     for (const char* folder : {"title.game_root", "app.user_root", "app.cache_root"}) {
       if (rex::cvar::GetFlagSource(folder) != rex::cvar::Source::kConfig) continue;
-      ResolveFolder(folder, rex::SettingLayer::kFile);
+      band3::sdk::ResolveFolder(folder, rex::SettingLayer::kFile, band3::IniAnchor());
     }
     // the Steam Deck's defaults, for what those left unset: before the drivers
     // are picked, as they choose the renderer and with it the graphics driver
@@ -237,18 +246,6 @@ class Band3App : public rex::app::TitleApp {
     // sound goes out (pipewire_audio, or SDL's buffers)
     band3::audio::SetUpOutput();
     return rex::app::TitleApp::GetCrashOptions();
-  }
-
-  // A folder saved relative (band3.toml, the launcher) is relative to
-  // band3_config.ini's folder, or band3's own without one (paths.h); the SDK
-  // would take it from the folder band3 was started in.
-  static void ResolveFolder(const char* setting, rex::SettingLayer layer) {
-    const std::string value = rex::cvar::GetFlagByName(setting);
-    if (value.empty() || rex::string::to_path(value).is_absolute()) return;
-    const std::string resolved = rex::string::PathToUTF8(band3::paths::Resolve(value, band3::IniAnchor()));
-    if (auto set = rex::GetSettingsRegistry().SetText(layer, setting, resolved); !set) {
-      REXLOG_WARN("Folders: {} stays {} ({})", setting, value, set.error().GetDescription());
-    }
   }
 
   // the systems run and every settings layer has applied
@@ -282,7 +279,7 @@ class Band3App : public rex::app::TitleApp {
 #endif
     if (REXCVAR_GET(test_port) == 0) report_crash_ = band3::crash_trace::ShowLastCrashNotice();
 
-    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
+    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")));
     band3::SetUserDataRoot(band3::sdk::UserRoot());
     // the version of the game over the player's copy, before anything reads it
     band3::content::RecoverVersions(band3::GameVersionsFolder(band3::sdk::UserRoot()));
@@ -291,7 +288,7 @@ class Band3App : public rex::app::TitleApp {
     REXLOG_INFO("Folders: game data {}, user data {}, cache {} (ini: {})",
                 rex::string::PathToUTF8(band3::GameDataRoot()),
                 rex::string::PathToUTF8(band3::sdk::UserRoot()),
-                rex::cvar::GetFlagByName("app.cache_root"),
+                rex::cvar::GetFlagResolved("app.cache_root"),
                 rex::string::PathToUTF8(band3::LegacyIniPath()));
     // the window's picture follows the graphics driver the SDK started (band3's
     // sets native-only in its Initialize, before this); F8 and the renderer
@@ -316,6 +313,8 @@ class Band3App : public rex::app::TitleApp {
     band3::input::StartKeyboardSearch(GetUI());
     band3::binds::Start(GetUI());
     band3::input::StartMouseMenus(GetUI());
+    // a touch screen as an instrument, and as the mouse in menus
+    band3::input::touch::Start(GetUI());
     ingame_ui_ = std::make_unique<band3::InGameUI>(band3::InGameUI::Host{
         .ui = &GetUI(),
         .config_path = [] { return std::filesystem::path(REX_PATHS().config_file.Get()); },
@@ -349,6 +348,9 @@ class Band3App : public rex::app::TitleApp {
           });
         },
         [this] { GetUI().PostTask([this] { ToggleFullscreen(); }); });
+    // songs dropped on the window, in the launcher and in the game
+    band3::content::drop::Start(REX_PATHS().config_file.Get());
+    band3::drop_events::Start();
     // content import swaps/removals staged in game, before the launcher reads manifests
     ApplyPendingContentImports(band3::sdk::UserRoot());
     // the launcher, when it's wanted (launcher_start.h): main.cpp runs frames
@@ -398,8 +400,13 @@ class Band3App : public rex::app::TitleApp {
     band3::song_cache::DeletePending(user_data);
     // a save imported or restored in the settings, before the game loads its saves
     ApplyImportedSave(user_data);
+    // and a copy of each profile's save as it was before this game
+    BackUpSaves(user_data);
     if (!band3::video::WriteMusicVideoIcon(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Music video marks: can't write the icon");
+    }
+    if (!band3::content::autochart::WriteIcon(band3::GameWritesFolder(user_data))) {
+      REXLOG_WARN("origin icons: can't write Autochart's icon");
     }
     if (!band3::open_tap::WriteOpenFlash(band3::GameWritesFolder(user_data))) {
       REXLOG_WARN("Open and tap notes: can't write the open notes' flash texture");
@@ -452,6 +459,9 @@ class Band3App : public rex::app::TitleApp {
   void OnShutdown() override {
     // no more answers from the launcher, which goes below
     band3::close_guard::Stop();
+    // before the content they're added to goes; a copy under way stops
+    band3::drop_events::Stop();
+    band3::content::drop::Stop();
     StopWindowModeWatch();
     band3::achievements::Attach(nullptr, nullptr);
     band3::pacing::StopFrameCap();
@@ -479,6 +489,7 @@ class Band3App : public rex::app::TitleApp {
       launcher_.reset();
       ingame_ui_.reset();
     }
+    band3::input::touch::Stop();
     band3::input::StopMouseMenus();
     band3::binds::Stop();
     band3::input::StopKeyboardSearch();
@@ -556,8 +567,8 @@ class Band3App : public rex::app::TitleApp {
             // not the folders in use: a save leaves out what's at its default
             .path_defaults = default_folders_,
             .anchor = band3::IniAnchor(),
-            .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")); },
-            .user_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagByName("app.user_root")); },
+            .game_data_root = [] { return rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")); },
+            .user_data_root = [] { return band3::sdk::UserRoot(); },
             .refresh_rate =
                 [this] { return band3::launcher::DisplayRefreshRate(NativeWindowHandle()); },
             .native_window = [this] { return NativeWindowHandle(); },
@@ -658,8 +669,8 @@ class Band3App : public rex::app::TitleApp {
     band3::launcher::CloseMicMeters();
     band3::settings::SnapshotStartupSettings();
     band3::AddSettingArgs();
-    ResolveFolder("title.game_root", rex::SettingLayer::kRuntime);
-    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagByName("title.game_root")));
+    band3::sdk::ResolveFolder("title.game_root", rex::SettingLayer::kRuntime, band3::IniAnchor());
+    band3::SetGameDataRoot(rex::string::to_path(rex::cvar::GetFlagResolved("title.game_root")));
     // not inside the launcher's draw, which this runs in, but in the next
     // frame's (another dialog's): its textures go where no overlay render
     // overlaps, whichever GPU draws the overlays
@@ -713,6 +724,28 @@ class Band3App : public rex::app::TitleApp {
     } else {
       REXLOG_INFO("Save import: applied {}; the save it replaced is in {}", result.source,
                   rex::string::PathToUTF8(result.backup));
+    }
+  }
+
+  // each profile's save copied to save_backups, the newest few kept
+  // (save_import.h); a failure is only logged
+  static void BackUpSaves(const std::filesystem::path& user_data) {
+    for (const auto& done : band3::save_import::BackUpSaves(user_data, band3::save_import::NowStamp())) {
+      const std::string profile = band3::profiles::XuidText(done.xuid);
+      if (!done.folder.empty()) {
+        REXLOG_INFO("Save backups: copied profile {}'s save to {}{}", profile,
+                    rex::string::PathToUTF8(done.folder),
+                    done.deleted ? "; old automatic backups deleted: " + std::to_string(done.deleted) : "");
+      }
+      if (done.damaged) {
+        REXLOG_WARN(
+            "Save backups: profile {}'s save looks damaged, so it isn't backed up and the older "
+            "backups are kept: {} If progress is missing, Settings > Game > Profile > Restore a "
+            "backup puts one back",
+            profile, done.problem);
+      } else if (!done.problem.empty()) {
+        REXLOG_WARN("Save backups: profile {}: {}", profile, done.problem);
+      }
     }
   }
 

@@ -47,8 +47,8 @@ std::vector<Card> PlayWithScreen::Cards() const {
         Card c{.id = "way" + std::to_string(int(way)),
                .at = {x, kTop, x + width, kTop + kTall},
                .title = std::string(PlayWithName(way)),
-               .text = keyboard ? "Strum with the " + label("keybind_dpad_up") + " and " + label("keybind_dpad_down") + " keys."
-                                : "On a gamepad. Strum with " + label("gamepad_strum_up") + " and down.",
+               .text = keyboard ? "Strum with " + label("keybind_dpad_up") + " and " + label("keybind_dpad_down") + "."
+                                : "Gamepad frets. Strum with " + label("gamepad_strum_up") + " / down.",
                .mark = way == chosen_ ? "Chosen" : "",
                .chosen = way == chosen_};
         for (const std::string_view fret : keyboard ? kKeyboardFrets : kGamepadFrets) c.frets.push_back(label(fret));
@@ -58,7 +58,7 @@ std::vector<Card> PlayWithScreen::Cards() const {
     cards.push_back({.id = kAutoStrum,
                      .at = {kLeft, y, middle, y + 84},
                      .title = "Auto-strum",
-                     .text = "Just press the frets. No strumming.",
+                     .text = "Press frets to hit notes automatically -- no strumming needed.",
                      .mark = auto_strum_ ? "On" : "Off",
                      .mark_off = !auto_strum_});
     cards.push_back({.id = kContinue,
@@ -112,11 +112,11 @@ void PlayWithScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
     const Page page = PageFor(io);
     ImDrawList* dl = BeginScreen("band3##play_with", io, skin_);
     DrawSetupHeader(dl, page, skin_, "Your controls", host_.steps ? host_.steps() : std::nullopt);
-    DrawPageText(dl, page, 40, 152, 1200, "No instrument is plugged in. What will you play guitar and bass on?",
+    DrawPageText(dl, page, 40, 152, 1200, "No instrument detected. How do you want to play guitar and bass?",
                  color::kBody);
     const int clicked = board_.Draw(dl, page, io, input_, skin_, cards, true);
     DrawPageText(dl, page, 40, 508, 1200,
-                 "Rock Band guitars, drums and keyboards work without any setup. To change single buttons, go to "
+                 "Rock Band guitars, drums, and keyboards work automatically. Customize individual buttons in "
                  "Settings > Controllers.",
                  color::kMuted);
 

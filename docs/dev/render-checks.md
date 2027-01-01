@@ -250,8 +250,8 @@ shows:
   blur. The composite still runs for the rest of RB3's picture (the venue's colour matrix, the
   spotlights' haze, soft particles, film grain, trails).
 - `native_world_ahead`: `native_world_ahead = true` turns it on for any GPU;
-  `native_world_ahead_auto = false` leaves it to that alone. The log says which applied. On
-  Linux it does nothing unless `native_upload_pipeline` is off too.
+  `native_world_ahead_auto = false` leaves it to that alone. The log says which applied. It
+  does nothing where frames are uploaded to the window with `native_upload_pipeline` on.
   ([Numbers](native-renderer-internals.md#native_world_ahead-measurements).)
 - `native_present_pipeline` hangs AMD GPUs and grows video memory: keep it off.
 - Fill the window: the test harness's 1280x720 windows keep the render checks at 16:9. All 32

@@ -105,16 +105,16 @@ TEST_CASE("setup: a copy with a version of its own offers that too") {
     facts.in_use = GameVersion::kTu5;
     A actions = Actions(facts);
     CHECK(actions.back() == VersionAction::kUseOwn);
-    CHECK(Status(facts, "Your copy's own files") == "Rock Band 3 Deluxe r1736");
+    CHECK(Status(facts, "Built-in game files") == "Rock Band 3 Deluxe r1736");
     // in use: nothing to pick, and the heading says so
     facts.in_use = GameVersion::kDeluxe;
     facts.in_use_is_own = true;
     actions = Actions(facts);
     CHECK(std::ranges::find(actions, VersionAction::kUseOwn) == actions.end());
     CHECK(actions.front() == VersionAction::kUseTu5);
-    CHECK(Status(facts, "Your copy's own files") == "Rock Band 3 Deluxe r1736, in use");
+    CHECK(Status(facts, "Built-in game files") == "Rock Band 3 Deluxe r1736, in use");
     CHECK(Status(facts, "Rock Band 3 Deluxe") == "");
-    CHECK(InUseText(facts) == "Rock Band 3 Deluxe r1736 (your copy's own)");
+    CHECK(InUseText(facts) == "Rock Band 3 Deluxe r1736 (from copy)");
 }
 
 TEST_CASE("setup: Deluxe's notice shows on every way to it, and on none to Title Update 5") {
@@ -131,7 +131,7 @@ TEST_CASE("setup: Deluxe's notice shows on every way to it, and on none to Title
     std::string text;
     for (const std::string& line : DeluxeNotice()) text += line + " ";
     CHECK(text.find("isn't affiliated with or endorsed by MiloHax") != std::string::npos);
-    CHECK(text.find("don't go to them") != std::string::npos);
+    CHECK(text.find("don't go to MiloHax") != std::string::npos);
     CHECK(text.find("this project") != std::string::npos);
 }
 

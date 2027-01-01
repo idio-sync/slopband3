@@ -133,6 +133,91 @@ std::optional<PadWhammy> ParsePadWhammy(std::string_view name) {
     return std::nullopt;
 }
 
+Gamepad360 GamepadGuitar::ReadTwoLanes(const Gamepad360& pad, const Settings& settings,
+                                       Clock::time_point now) {
+    if (!playing_ && pad.thumb_rx <= kBarAtRest) bar_ = true;
+    const PadWhammy whammy = settings.whammy;
+    // whether each lane's stick is its own, not the whammy bar's
+    const std::array<bool, 2> stick{
+        whammy != PadWhammy::kLeftStickX && whammy != PadWhammy::kLeftStickY,
+        !bar_ && whammy != PadWhammy::kRightStickX && whammy != PadWhammy::kRightStickY};
+    const auto push = [](int x, int y) { return std::max(std::abs(x), std::abs(y)); };
+    const std::array<int, 2> pushed{push(pad.thumb_lx, pad.thumb_ly), push(pad.thumb_rx, pad.thumb_ry)};
+    constexpr std::array<uint32_t, 2> kButtons{
+        xbox::kDpadUp | xbox::kDpadDown | xbox::kDpadLeft | xbox::kDpadRight,
+        xbox::kButtonA | xbox::kButtonB | xbox::kButtonX | xbox::kButtonY};
+    constexpr uint32_t kStick = 1u << 16;  // past the buttons' bits
+    constexpr std::array<uint8_t, 2> kFrets{1u << kLeftLaneFret, 1u << kRightLaneFret};
+
+    // the lanes with a button newly pressed; another of a lane's that's held
+    // counts, so two fingers can take turns on one lane
+    std::array<bool, 2> pressed{};
+    for (size_t i = 0; i < lanes_.size(); i++) {
+        Lane& lane = lanes_[i];
+        uint32_t held = pad.buttons & kButtons[i];
+        if (stick[i] && pushed[i] >= (lane.held & kStick ? kStickUp : kStickDown)) held |= kStick;
+        pressed[i] = playing_ && (held & ~lane.held) != 0;
+        lane.held = held;
+        if (!held) lane.dropped = false;
+    }
+    const auto shoulders =
+        static_cast<uint16_t>(pad.buttons & (xbox::kLeftShoulder | xbox::kRightShoulder));
+    if (playing_ && settings.change_parts) {
+        const int newly = shoulders & ~shoulders_;
+        part_steps_ += (newly & xbox::kRightShoulder ? 1 : 0) - (newly & xbox::kLeftShoulder ? 1 : 0);
+    }
+    shoulders_ = shoulders;
+    playing_ = true;
+    for (size_t i = 0; i < lanes_.size(); i++) {
+        if (!pressed[i]) continue;
+        lanes_[i].pressed_at = now;
+        lanes_[i].dropped = false;
+        Lane& other = lanes_[1 - i];
+        if (other.held && !pressed[1 - i] &&
+            (!other.pressed_at || now - *other.pressed_at > kChordWindow)) {
+            other.dropped = true;
+        }
+    }
+
+    if (pressed[0] || pressed[1]) {
+        // a chord's other lane, tapped just before, joins the strum
+        strumming_ = 0;
+        for (size_t i = 0; i < lanes_.size(); i++) {
+            if (lanes_[i].pressed_at && now - *lanes_[i].pressed_at <= kChordWindow) {
+                strumming_ |= kFrets[i];
+            }
+        }
+        strummed_at_ = now;
+        strum_up_ = !strum_up_;
+    }
+    if (!strummed_at_ || now - *strummed_at_ >= kFretLinger) strumming_ = 0;
+    if (strummed_at_ && now - *strummed_at_ >= kStrumHold) strummed_at_.reset();
+
+    uint8_t frets = strumming_;
+    for (size_t i = 0; i < lanes_.size(); i++) {
+        if (lanes_[i].held && !lanes_[i].dropped) frets |= kFrets[i];
+    }
+
+    Gamepad360 out = pad;
+    out.buttons &= static_cast<uint16_t>(~(kButtons[0] | kButtons[1]));
+    for (const PadButton button : kGuitarFretButtons) Release(out, button);
+    if (settings.change_parts) Release(out, PadButton::kRightBumper);
+    if (stick[0]) {
+        out.thumb_lx = out.thumb_ly = 0;
+        Release(out, PadButton::kLeftStick);
+    }
+    if (stick[1]) {
+        out.thumb_ry = 0;
+        Release(out, PadButton::kRightStick);
+    }
+    if (!bar_ || whammy != PadWhammy::kRightStickX) out.thumb_rx = TakeWhammy(out, whammy);
+    for (int f = 0; f < kFretCount; f++) {
+        if (frets & (1u << f)) out.buttons |= Bit(kGuitarFretButtons[f]);
+    }
+    if (strummed_at_) out.buttons |= strum_up_ ? xbox::kDpadUp : xbox::kDpadDown;
+    return out;
+}
+
 bool GamepadGuitar::Held(const Gamepad360& pad, PadButton button) const {
     return (pad.buttons & Bit(button)) != 0 || (down_ & Mask(button)) != 0;
 }
@@ -142,10 +227,18 @@ Gamepad360 GamepadGuitar::Read(const Gamepad360& pad, const Settings& settings, 
     if (!playing) {
         // all but what the right stick is, which pausing doesn't change
         const bool bar = bar_;
+        // Start and Back were what they are in a song too
+        const auto notes = static_cast<uint16_t>(~(xbox::kStart | xbox::kBack));
+        const auto left_over = static_cast<uint16_t>((playing_ ? notes : left_over_) & pad.buttons);
         *this = {};
         bar_ = bar;
-        return pad;
+        left_over_ = left_over;
+        Gamepad360 out = pad;
+        out.buttons &= static_cast<uint16_t>(~left_over_);
+        return out;
     }
+    left_over_ = 0;
+    if (settings.two_lanes) return ReadTwoLanes(pad, settings, now);
     uint32_t down = 0;
     for (const Analog& a : Analogs(pad)) {
         if (a.value >= (down_ & Mask(a.button) ? a.up : a.down)) down |= Mask(a.button);

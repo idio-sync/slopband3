@@ -13,6 +13,7 @@
 #include "src/Content/live_content.h"
 #include "src/Content/profiles.h"
 #include "src/Game/party_mode.h"
+#include "src/Hooks/calibration.h"
 #include "src/Hooks/song_pause.h"
 #include "src/Input/input_lock.h"
 #include "src/Input/input_system.h"
@@ -32,7 +33,9 @@
 namespace band3::launcher {
 
 InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, InGameHost host)
-    : rex::ui::ImGuiDialog(imgui_drawer), host_(std::move(host)) {
+    : rex::ui::ImGuiDialog(imgui_drawer),
+      host_(std::move(host)),
+      calibrations_([this] { return host_.user_data_root ? host_.user_data_root() : std::filesystem::path(); }) {
     skin_ = std::make_unique<ui::Skin>(host_.immediate_drawer);
     pause_ = std::make_unique<ui::PauseScreen>(
         *skin_, ui::PauseHost{
@@ -44,6 +47,12 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             profiles_->ShowPlayers();
                             SetView(View::kProfiles);
                             REXLOG_INFO("Profiles: opened from the pause menu");
+                        },
+                    .calibration =
+                        [this] {
+                            calibration_->Show();
+                            SetView(View::kCalibration);
+                            REXLOG_INFO("Calibration: opened from the pause menu");
                         },
                     .instrument_lab =
                         [this] {
@@ -163,6 +172,26 @@ InGameSettingsDialog::InGameSettingsDialog(rex::ui::ImGuiDrawer* imgui_drawer, I
                             }
                         },
                 });
+    calibration_ = std::make_unique<ui::CalibrationScreen>(
+        *skin_, ui::CalibrationHost{
+                    .game = [] { return calibration::Status(); },
+                    .setup = [this] { return calibrations_.Now(); },
+                    .presets = [this]() -> const calibration::Store& { return calibrations_.Presets(); },
+                    .save = [this](calibration::Store next) { return calibrations_.Save(std::move(next)); },
+                    .use =
+                        [](const calibration::Preset& preset) {
+                            REXLOG_INFO("Calibration: '{}' picked", preset.name);
+                            calibration::Request(preset.name, preset.lag);
+                        },
+                    .cancel = [] { calibration::Cancel(); },
+                    .renamed =
+                        [](const std::string& from, const std::string& to) { calibration::RenameRequest(from, to); },
+                    .back =
+                        [this] {
+                            SetView(View::kPause);
+                            pause_->Show();
+                        },
+                });
     report_ = std::make_unique<ui::ReportScreen>(*skin_, MakeReportHost(bug_report::Opened::kInGame, "pause menu",
                                                                         [this] {
                                                                             SetView(View::kPause);
@@ -236,6 +265,10 @@ void InGameSettingsDialog::TogglePause() {
         box_back_requested_ = true;
         return;
     }
+    if (drop_box_.Up()) {
+        drop_box_.Back();
+        return;
+    }
     switch (view_) {
     case View::kClosed:
         OpenPause();
@@ -245,6 +278,7 @@ void InGameSettingsDialog::TogglePause() {
     case View::kVideos:
     case View::kCharacters:
     case View::kPartyItems:
+    case View::kCalibration:
     case View::kRooms:
     case View::kProfiles:
     case View::kReport:
@@ -682,31 +716,34 @@ const ui::Skin& InGameSettingsDialog::ReadySkin() {
 void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
     const ui::OnlineClock::time_point now = ui::OnlineClock::now();
     PollOnline(now);
+    calibrations_.Poll();
     if (host_.notices) {
         for (ui::Banner& notice : host_.notices()) banners_.Show(std::move(notice), now);
     }
     // the overshell's PC Menu: the pause menu, unless something of band3's is
     // open already (the request's taken either way)
     const bool pc_menu = host_.pc_menu_requested && host_.pc_menu_requested();
-    if (pc_menu && view_ == View::kClosed && !request_box_) OpenPause();
+    if (host_.drop_question) drop_box_.Sync(host_.drop_question());
+    const bool asking = request_box_ || drop_box_.Up();
+    if (pc_menu && view_ == View::kClosed && !asking) OpenPause();
     // the game's Sign In: band3's sign-in screen, once nothing else of band3's is open
-    if (view_ == View::kClosed && !request_box_ && host_.signin_requested && host_.signin_requested()) {
+    if (view_ == View::kClosed && !asking && host_.signin_requested && host_.signin_requested()) {
         profiles_from_game_ = true;
         profiles_->ShowSignIn();
         SetView(View::kProfiles);
         REXLOG_INFO("Profiles: sign-in screen opened");
     }
     // a name the game asks for, likewise
-    if (view_ == View::kClosed && !request_box_ && host_.text_requested) {
+    if (view_ == View::kClosed && !asking && host_.text_requested) {
         if (auto entry = host_.text_requested()) {
             text_entry_->Show(std::move(*entry));
             SetView(View::kTextEntry);
         }
     }
     const bool box = request_box_.has_value();
-    HoldInput(io, view_ != View::kClosed || box);
+    HoldInput(io, view_ != View::kClosed || asking);
     const std::vector<ui::Banner> banners = banners_.Showing(now);
-    if (view_ == View::kClosed && !box && banners.empty()) return;
+    if (view_ == View::kClosed && !asking && banners.empty()) return;
 
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiStyle sdk_style = style;
@@ -726,6 +763,9 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             pads.nav.clear();
             io.ClearInputKeys();
             io.ClearInputMouse();
+        } else if (asking) {
+            drop_box_.TakeInput(io, pads.nav);
+            pads.nav.clear();
         } else {
             // the menu shortcut's chords, which the game can't see while it's
             // blocked; none while party mode hides PC Menu (Escape still works)
@@ -771,6 +811,12 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
                 party_items_->Back();
             }
             if (view_ == View::kPartyItems) party_items_->Draw(io, pads.nav, true);
+        } else if (view_ == View::kCalibration) {
+            if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                ImGui::GetFrameCount() > view_frame_ + 1) {
+                calibration_->Back();
+            }
+            if (view_ == View::kCalibration) calibration_->Draw(io, pads.nav);
         } else if (view_ == View::kRooms) {
             if (std::exchange(back_requested_, false) && !ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
                 ImGui::GetFrameCount() > view_frame_ + 1) {
@@ -800,6 +846,8 @@ void InGameSettingsDialog::OnDraw(ImGuiIO& io) {
             // the box's own mouse, which the screens under it didn't get
             io.MousePos = mouse;
             DrawRequestBox(io, box_clicked);
+        } else if (asking && !box) {
+            drop_box_.Draw(io, *skin_);
         }
         if (!banners.empty()) DrawBanners(io, banners);
     }

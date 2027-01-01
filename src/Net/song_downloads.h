@@ -29,7 +29,7 @@ enum class QueueResult {
     kHave,       // already in the content folders (IsDownloaded)
     kUnknown,    // no search has found it (nor, with a hint, RhythmVerse's searches)
     kUnreachable,  // no search has found it, and RhythmVerse didn't answer: worth asking again
-    kNotHosted,  // nowhere band3 downloads from (mega.nz, a zip, the official DLC...)
+    kNotHosted,  // nowhere band3 downloads from (mega.nz, a .rar, the official DLC...)
     kNoFolder,   // content_folders names no folder
     kNoUpdate,   // asked to update one RhythmVerse has nothing newer of (UpdateOf)
 };

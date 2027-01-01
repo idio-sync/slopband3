@@ -1963,6 +1963,25 @@ TEST_CASE("an overlay draw past the game's 16:9 reaches the picture's edge; the 
     CHECK(rgba[1 * 8 + 1] == kGreen);
 }
 
+TEST_CASE("a highway's draw past the game's 16:9 isn't stretched to the picture's edge") {
+    FrameCapture f;
+    f.draws = {Item(Quad(-1, 1, kRed), 0), Item(Quad(-0.75f, 0.75f, kGreen), 0)};
+    f.draws[1].cam = 7;
+    f.passes = {BackBuffer(0, 2)};
+    f.post_boundary = 1;
+    RasterOptions o = Small();
+    std::vector<uint32_t> as_drawn, rgba;
+    Rasterize(f, o, as_drawn);
+    o.overlay_edge[0] = 0.5f;
+    o.unstretched_cams[1] = 7;
+    Rasterize(f, o, rgba);
+    CHECK(rgba == as_drawn);
+    // another camera's is
+    f.draws[1].cam = 8;
+    Rasterize(f, o, rgba);
+    CHECK(rgba != as_drawn);
+}
+
 TEST_CASE("on the song list, an overlay draw within the cut's band is cut at 16:9, not stretched") {
     // the middle half is the game's 16:9; a row-like quad in the band (y
     // 0.6..-0.6) and a bar over the whole height, both past 16:9 across

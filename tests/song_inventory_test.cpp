@@ -234,6 +234,7 @@ TEST_CASE("the game's own song list is kept and read back, origins named") {
     CHECK(OriginName("greenday") == "Green Day: Rock Band");
     CHECK(OriginName("rb3dlc") == "Rock Band 3 DLC");
     CHECK(OriginName("clonehero") == "Clone Hero and YARG");
+    CHECK(OriginName("autochart") == "Autochart");
     CHECK(OriginName("my_pack") == "my_pack");
 }
 

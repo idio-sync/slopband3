@@ -100,7 +100,7 @@ void RunUpdate(std::shared_ptr<LauncherDialog::UpdateJob> job, std::filesystem::
         &job->cancel);
     // the last checks before files move: Cancel isn't offered once they do,
     // and another band3 may have started from this folder since the hub looked
-    if (error.empty() && job->cancel) error = "the download was cancelled";
+    if (error.empty() && job->cancel) error = "the download was canceled";
     if (error.empty() && !update::OnlyBand3Here()) error = "another band3 is running from this folder";
     if (error.empty()) {
         job->installing = true;
@@ -225,8 +225,8 @@ LauncherDialog::LauncherDialog(rex::ui::ImGuiDrawer* imgui_drawer, LauncherHost 
                     .rows = [this] { return ReadyRows(); },
                     .problem =
                         [this] {
-                            return save_failed_ ? std::string("band3.toml couldn't be saved, so you'll have to do this "
-                                                              "again next time.")
+                            return save_failed_ ? std::string("Couldn't save band3.toml, so you'll need to run "
+                                                              "setup again next time.")
                                                 : std::string();
                         },
                     .play = [this] { Play(); },
@@ -477,7 +477,7 @@ void LauncherDialog::BeginUpdate(const update::Release& release) {
                               job->cancel = true;
                               // until the thread stops: then PollUpdate closes it
                               hub_->ShowBox(ui::Box{.title = "Updating band3",
-                                                    .lines = {"Cancelling\xE2\x80\xA6"}});
+                                                    .lines = {"Canceling..."}});
                           }});
     std::thread(RunUpdate, job, update::InstallFolder(), OwnCommit()).detach();
 }
@@ -641,12 +641,11 @@ void LauncherDialog::StartUpdateCheck(bool may_ask) {
     hub_->ShowBox(ui::Box{
         .title = "Check for updates?",
         .lines = {update::Checks()
-                      ? "band3 can ask GitHub for a newer nightly each time the launcher opens, and "
-                        "offer Update now here when there is one. Nothing is downloaded until you pick it. "
-                        "If you use Rock Band 3 Deluxe, it also says when yours is out of date."
-                      : "band3 can ask GitHub each time the launcher opens whether your Rock Band 3 Deluxe is "
-                        "out of date, and say so here. Nothing is downloaded.",
-                  "You can change this in Settings > Game."},
+                      ? "Check GitHub at startup for newer band3 nightly builds and outdated Rock Band 3 "
+                        "Deluxe versions? Nothing downloads until you confirm."
+                      : "Check GitHub at startup to see if your Rock Band 3 Deluxe is out of date? "
+                        "Nothing is downloaded.",
+                  "You can change this anytime in Settings > Game."},
         .options = {"Check for updates", "Don't check"},
         .cancel = 1,
         .chosen = [this](int choice) {
@@ -899,7 +898,7 @@ std::vector<ui::ReadyRow> LauncherDialog::ReadyRows() {
                     "Add songs", [this] { Open(View::kSongs); }});
     // until it's there
     if (steam_->Wanted()) {
-        rows.push_back({"Steam", steam_->Value() == "Update" ? "Starts band3 from its old folder" : "Not in your library",
+        rows.push_back({"Steam", steam_->Value() == "Update" ? "Points to old folder" : "Not in your library",
                         steam_->Value(), [this] { AddToSteam(); }});
     }
     return rows;
@@ -913,10 +912,10 @@ std::string LauncherDialog::AddSongFolder(const std::filesystem::path& folder) {
     std::string list = model_.Value("content_folders");
     for (const std::filesystem::path& has : content::ContentFolders(list)) {
         std::error_code ec;
-        if (std::filesystem::equivalent(has, folder, ec)) return "band3 already uses this folder.";
+        if (std::filesystem::equivalent(has, folder, ec)) return "This folder is already added.";
     }
     if (!paths::SplitList(list).empty()) list += '|';
-    if (!model_.Set("content_folders", list + rex::string::PathToUTF8(folder))) return "The folder couldn't be added.";
+    if (!model_.Set("content_folders", list + rex::string::PathToUTF8(folder))) return "Couldn't add folder.";
     Save();
     return "";
 }
@@ -1006,7 +1005,21 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
                 model_.Value("update_check") == "ask") {
                 StartUpdateCheck(true);
             }
-            const std::vector<NavPad>& pads = device_panel_.NavPads();
+            std::vector<NavPad> pads = device_panel_.NavPads();
+            // not over the button test, where the pads' buttons are only shown
+            drop_box_.Sync(view_ == View::kTestControllers ? std::nullopt : content::drop::Pending(),
+                           [this](const std::vector<std::filesystem::path>& folders) {
+                               std::string problem;
+                               for (const auto& folder : folders) {
+                                   if (std::string why = AddSongFolder(folder); problem.empty()) problem = why;
+                               }
+                               return problem;
+                           });
+            const bool asking = drop_box_.Up();
+            if (asking) {
+                drop_box_.TakeInput(io, pads);
+                pads.clear();
+            }
             switch (view_) {
             case View::kHub: hub_->Draw(io, pads); break;
             case View::kSettings: screen_->Draw(io, pads, false); break;
@@ -1021,6 +1034,7 @@ void LauncherDialog::OnDraw(ImGuiIO& io) {
             case View::kPartyItems: party_items_->Draw(io, pads, false); break;
             case View::kReport: report_->Draw(io, pads, false); break;
             }
+            if (asking) drop_box_.Draw(io, *skin_);
         } else {
             // nothing of the launcher's records once Play is pressed: the
             // game's own capture opens the microphones

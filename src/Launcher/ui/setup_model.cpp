@@ -37,8 +37,8 @@ std::vector<VersionRow> VersionRows(const VersionFacts& facts) {
             rows.push_back({use, std::string("Use ") + content::VersionName(v)});
         }
     };
-    constexpr const char* kOwnFiles = "I already have the files";
-    constexpr const char* kDownloadPage = "Open the download page";
+    constexpr const char* kOwnFiles = "Use existing files";
+    constexpr const char* kDownloadPage = "Open download page";
     version(GameVersion::kTu5, facts.tu5, VersionAction::kUseTu5);
     rows.push_back({VersionAction::kDownloadTu5,
                     std::string(facts.tu5 ? "Download again" : "Download") + (facts.disc_xex ? " (5 MB)" : " (17 MB)")});
@@ -46,16 +46,16 @@ std::vector<VersionRow> VersionRows(const VersionFacts& facts) {
     version(GameVersion::kDeluxe, facts.deluxe, VersionAction::kUseDeluxe);
     // its page first, until there's a Deluxe: that's where it comes from
     if (!facts.deluxe) rows.push_back({VersionAction::kDeluxePage, kDownloadPage});
-    rows.push_back({VersionAction::kAddDeluxe, "Add the files I downloaded"});
+    rows.push_back({VersionAction::kAddDeluxe, "Add downloaded files"});
     if (facts.previous_deluxe) {
         rows.push_back({VersionAction::kGoBackDeluxe,
-                        "Go back to " + (facts.previous_deluxe->empty() ? "the one before" : *facts.previous_deluxe)});
+                        "Restore " + (facts.previous_deluxe->empty() ? "previous version" : *facts.previous_deluxe)});
     }
     if (facts.deluxe) rows.push_back({VersionAction::kDeluxePage, kDownloadPage});
     if (facts.own) {
-        rows.push_back({VersionAction::kNone, "Your copy's own files",
+        rows.push_back({VersionAction::kNone, "Built-in game files",
                         VersionText(*facts.own, facts.own_build) + (facts.in_use_is_own ? ", in use" : "")});
-        if (!facts.in_use_is_own) rows.push_back({VersionAction::kUseOwn, "Use the copy as it is"});
+        if (!facts.in_use_is_own) rows.push_back({VersionAction::kUseOwn, "Use built-in files"});
     }
     return rows;
 }
@@ -68,7 +68,7 @@ std::string VersionText(GameVersion version, std::string_view build) {
 
 std::string InUseText(const VersionFacts& facts) {
     if (!facts.in_use) return "None yet";
-    if (facts.in_use_is_own) return VersionText(*facts.in_use, facts.own_build) + " (your copy's own)";
+    if (facts.in_use_is_own) return VersionText(*facts.in_use, facts.own_build) + " (from copy)";
     const auto& added = *facts.in_use == GameVersion::kTu5 ? facts.tu5 : facts.deluxe;
     return VersionText(*facts.in_use, added ? added->build : "");
 }
@@ -85,9 +85,9 @@ bool ShowsDeluxeNotice(VersionAction action, std::optional<GameVersion> own) {
 }
 
 std::vector<std::string> DeluxeNotice() {
-    return {"This project isn't affiliated with or endorsed by MiloHax, who make Rock Band 3 Deluxe.",
-            "If you use Deluxe with this recomp, please don't go to them for help, support or bug reports. "
-            "Report problems to this project instead."};
+    return {"This project isn't affiliated with or endorsed by MiloHax, the creators of Rock Band 3 Deluxe.",
+            "When using Deluxe with band3, please don't go to MiloHax for help or bug reports -- report "
+            "issues to this project instead."};
 }
 
 std::string DeluxeCommit(const VersionFacts& facts) {
@@ -109,7 +109,7 @@ std::string DeluxeAge(int days) {
 std::string DeluxeCardText(const update::DeluxeNews& news) {
     std::string age = DeluxeAge(news.Days());
     if (age.front() == 'l') age.front() = 'L';
-    return age + " out of date. The latest is r" + std::to_string(news.revision) + ".";
+    return age + " behind (latest: r" + std::to_string(news.revision) + ").";
 }
 
 std::string DeluxeNewsText(const update::DeluxeNews& news) {
@@ -122,16 +122,16 @@ std::string DeluxeNewsText(const update::DeluxeNews& news) {
         return std::string(kMonths[month - 1]) + " " + std::to_string(std::atoi(date.substr(8, 2).c_str())) +
                (years ? ", " + date.substr(0, 4) : "");
     };
-    return "Your Deluxe is " + DeluxeAge(news.Days()) + " out of date. The latest is r" +
-           std::to_string(news.revision) + " from " + day(news.date) + ", with " + std::to_string(news.changes) +
-           (news.changes == 1 ? " change" : " changes") + " since yours.";
+    return "Deluxe is " + DeluxeAge(news.Days()) + " behind. Latest is r" + std::to_string(news.revision) + " (" +
+           day(news.date) + ", " + std::to_string(news.changes) + (news.changes == 1 ? " new change" : " new changes") +
+           ").";
 }
 
 std::string_view PlayWithName(PlayWith with) {
     switch (with) {
     case PlayWith::kFaceButtons: return "Face buttons";
     case PlayWith::kShoulders: return "Shoulder buttons";
-    case PlayWith::kOwnButtons: return "My own buttons";
+    case PlayWith::kOwnButtons: return "Custom buttons";
     case PlayWith::kKeyboard: return "Keyboard";
     }
     return "";

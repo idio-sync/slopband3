@@ -4,6 +4,8 @@
 function(band3_setup_web_client target)
     if(WIN32)
         target_link_libraries(${target} PRIVATE winhttp)
+    elseif(ANDROID)
+        message(STATUS "band3: no libcurl on Android, so nothing is asked of other sites")
     else()
         find_package(CURL)
         if(CURL_FOUND)

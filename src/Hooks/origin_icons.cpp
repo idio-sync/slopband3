@@ -8,8 +8,11 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
+#include "src/Content/autochart.h"
+#include "src/Game/DataArray.h"
 #include "src/game_writes.h"
 #include "src/Hooks/dynamic_tex.h"
 #include "src/Hooks/loose_name.h"
@@ -23,6 +26,11 @@
 // RB3E's edit of the song list (ui/resource/list/gen/
 // list_song_select_browser.milo_xbox), read as a loose file. Without both,
 // nothing changes.
+//
+// Songs charted by Autochart (src/Content/autochart.h) show a robot, which band3
+// does ship, unless the game has an autochart.png among its icons. Autochart's
+// own Rock Band 3 packages call themselves ugc_plus: as one is read from its
+// songs.dta, its origin becomes autochart, which the song cache then keeps.
 //
 // As on RB3E, the origins are gathered as songs load, each one with an icon gets
 // a material when the Music Library is entered, and they're freed when it
@@ -41,6 +49,8 @@ REX_EXTERN(MusicLibrary__GetNodeByIndex);
 REX_EXTERN(FileExists);
 
 namespace {
+
+namespace autochart = band3::content::autochart;
 
 constexpr uint32_t kTheSongSortMgrPtr = 0x82DFEE5C;  // SongSortMgr*
 
@@ -100,6 +110,43 @@ void AddOrigin(uint8_t* base, uint32_t metadata) {
     g_origins.push_back(origin);
 }
 
+// a songs.dta entry's (author "..."), or "" for none
+std::string_view Author(uint8_t* base, uint32_t song) {
+    const auto array = [&](uint32_t addr) { return rex::memory::GuestPtr<const band3::DataArray*>(base, addr); };
+    const auto nodes = [&](uint32_t addr) {
+        return rex::memory::GuestPtr<const band3::DataNode*>(base, array(addr)->mNodes);
+    };
+    const int size = song ? static_cast<short>(array(song)->mSize) : 0;
+    for (int i = 0; i < size; i++) {
+        const band3::DataNode& field = nodes(song)[i];
+        if (field.type != band3::kDataArray || !field.value) continue;
+        if (static_cast<short>(array(field.value)->mSize) < 2) continue;
+        const band3::DataNode& key = nodes(field.value)[0];
+        const band3::DataNode& value = nodes(field.value)[1];
+        if (key.type != band3::kDataSymbol) continue;
+        const char* name = GuestStr(base, key.value);
+        if (!name || std::strcmp(name, "author") != 0) continue;
+        // a string node's text is the nodes of an array of its own
+        const char* text = value.type == band3::kDataSymbol ? GuestStr(base, value.value)
+                           : value.type == band3::kDataString && value.value
+                               ? GuestStr(base, array(value.value)->mNodes)
+                               : nullptr;
+        return text ? text : "";
+    }
+    return {};
+}
+
+// Autochart's own packages: their songs' origin made autochart
+void MarkAutochart(PPCContext& ctx, uint8_t* base, uint32_t metadata, uint32_t song) {
+    if (!metadata) return;
+    const char* origin = GuestStr(base, Load32(base, metadata + kSongMetadata_Origin));
+    if (!origin || origin != autochart::kPackageOrigin) return;
+    if (!autochart::CreditsAutochart(Author(base, song))) return;
+    if (const uint32_t symbol = band3::Symbol(ctx, base, autochart::kOrigin.data()).value(base)) {
+        *rex::memory::GuestPtr<rex::BE<uint32_t>*>(base, metadata + kSongMetadata_Origin) = symbol;
+    }
+}
+
 // whether the game has the icon for an origin: in its ARK, or loose in game:\ (file.cpp)
 bool IconExists(PPCContext& ctx, uint8_t* base, const std::string& path) {
     if (band3::GameFileExists(band3::LooseName(path))) return true;
@@ -117,6 +164,9 @@ bool IconExists(PPCContext& ctx, uint8_t* base, const std::string& path) {
 // has no such icon or it didn't load
 uint32_t MakeIcon(PPCContext& ctx, uint8_t* base, const std::string& origin) {
     if (!IconExists(ctx, base, "ui/resource/game_origins/gen/" + origin + ".png_xbox")) {
+        if (origin == autochart::kOrigin) {
+            return band3::LoadDynamicTex(ctx, base, std::string(autochart::kIconPath), origin);
+        }
         return 0;
     }
     return band3::LoadDynamicTex(ctx, base, "ui/resource/game_origins/" + origin + ".png", origin);
@@ -239,10 +289,12 @@ extern "C" REX_FUNC(MusicLibrary__OnUnload) {
 }
 
 // SongMetadata(SongMetadata*, DataArray*, DataArray*, bool on_disc): a song read
-// from its songs.dta
+// from its songs.dta, the first array its entry
 extern "C" REX_FUNC(SongMetadata____ct) {
     const uint32_t metadata = ctx.r3.u32;
+    const uint32_t song = ctx.r4.u32;
     __imp__SongMetadata____ct(ctx, base);
+    MarkAutochart(ctx, base, metadata, song);
     AddOrigin(base, metadata);
 }
 

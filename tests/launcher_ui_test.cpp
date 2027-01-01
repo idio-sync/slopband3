@@ -14,6 +14,7 @@
 #include "src/Launcher/ui/font_plan.h"
 #include "src/Launcher/ui/motion.h"
 #include "src/Launcher/ui/navigation.h"
+#include "src/Launcher/ui/pause_layout.h"
 #include "src/Launcher/ui/skin_images.h"
 #include "src/Input/instruments.h"
 
@@ -216,6 +217,23 @@ TEST_CASE("the pause menu's darkening fades in, or is there at once without moti
     SetMotionForTests(true);
 }
 
+TEST_CASE("the pause menu's box stays clear of the help bar however many items it has") {
+    // Resume, Settings, Profiles, Calibration, Instrument Lab, Rooms, the web
+    // page, Report a Bug and Quit Game: all it can have
+    for (int items = 6; items <= 9; items++) {
+        const float top = PauseBoxTop(items), bottom = top + PauseBoxHeight(items);
+        CAPTURE(items);
+        CHECK(top >= 16);
+        CHECK(bottom <= kPauseHelpTop - 16);
+        // the last item inside the box
+        CHECK(top + kPauseBoxHead + kPauseItemPitch * float(items - 1) + kPauseItemHeight < bottom - 16);
+    }
+    // where it was, until the ninth
+    CHECK(PauseBoxTop(6) == 220);
+    CHECK(PauseBoxTop(8) == 220);
+    CHECK(PauseBoxTop(9) == 190);
+}
+
 TEST_CASE("a held button fires once it has been held long enough") {
     HoldGate gate;
     CHECK_FALSE(gate.Step(true, 0.0));
@@ -415,4 +433,29 @@ TEST_CASE("a box moves over its choices, A picks one, B picks its cancel") {
     Box must{.title = "Pick", .options = {"A", "B"}};
     CHECK(StepBox(must, Action::kBack) == std::nullopt);
     (void)picked;
+}
+
+TEST_CASE("a box's choices scroll when they don't fit") {
+    const std::vector<float> rows(12, 50.0f);
+    CHECK(VisibleChoices(rows, 600, 0, 0) == ChoiceSpan{0, 12});
+    CHECK(VisibleChoices(rows, 220, 0, 0) == ChoiceSpan{0, 4});
+    // down past the last one in view, a choice at a time, and back up
+    CHECK(VisibleChoices(rows, 220, 0, 3) == ChoiceSpan{0, 4});
+    CHECK(VisibleChoices(rows, 220, 0, 4) == ChoiceSpan{1, 4});
+    CHECK(VisibleChoices(rows, 220, 1, 1) == ChoiceSpan{1, 4});
+    CHECK(VisibleChoices(rows, 220, 1, 0) == ChoiceSpan{0, 4});
+    // around to the last
+    CHECK(VisibleChoices(rows, 220, 0, 11) == ChoiceSpan{8, 4});
+    // the wheel, past either end too
+    CHECK(VisibleChoices(rows, 220, 5, -1) == ChoiceSpan{5, 4});
+    CHECK(VisibleChoices(rows, 220, 40, -1) == ChoiceSpan{8, 4});
+    CHECK(VisibleChoices(rows, 220, -3, -1) == ChoiceSpan{0, 4});
+    // choices of different heights: whole ones only
+    const std::vector<float> mixed{50, 80, 50, 80, 50};
+    CHECK(VisibleChoices(mixed, 140, 0, 0) == ChoiceSpan{0, 2});
+    CHECK(VisibleChoices(mixed, 140, 0, 3) == ChoiceSpan{2, 2});
+    CHECK(VisibleChoices(mixed, 140, 0, 4) == ChoiceSpan{3, 2});
+    // one is always drawn
+    CHECK(VisibleChoices(mixed, 10, 0, 1) == ChoiceSpan{1, 1});
+    CHECK(VisibleChoices({}, 100, 0, 0) == ChoiceSpan{});
 }

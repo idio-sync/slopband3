@@ -100,6 +100,10 @@ std::string RexCvarStore::Get(std::string_view name) const {
             return *vsync ? "true" : "false";
         }
     }
+    // The folders whose defaults the model has as paths (ReadEnvironment), as
+    // paths too: the default user data folder is written {app.root}/user, which
+    // looked changed next to it, and a save put that text in band3.toml
+    if (name == "game_data_root" || name == "user_data_root") return rex::cvar::GetFlagResolved(name);
     return rex::cvar::GetFlagByName(name);
 }
 
@@ -239,7 +243,7 @@ Environment ReadEnvironment(std::span<const Setting> table, const PathDefaults& 
     // Rock Band 3 Deluxe in the game data, as the hub reads it (its version
     // file); a folder whose archives don't open leaves its rows showing
     {
-        const std::string set = rex::cvar::GetFlagByName("game_data_root");
+        const std::string set = rex::cvar::GetFlagResolved("game_data_root");
         const std::filesystem::path root = set.empty() ? paths.game_data_root : paths::Resolve(set, anchor);
         const ui::GameFiles files(root);
         if (files.HasArchives()) env.deluxe = files.Read("dx/locale/gen/dx_version.dtb").has_value();

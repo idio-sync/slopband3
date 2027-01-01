@@ -116,12 +116,9 @@ std::optional<Song> ParseSong(const json::Value& entry) {
     const std::string url = !external.empty() ? external : download;
     const std::string host = HostOf(url);
     const bool hosted = !url.empty() && (host.empty() || host == "rhythmverse.co");
-    // a bool, a number, or a string of one as PHP sends them
-    const json::Value& zip = file["zippata"];
-    const bool zipped = zip.Bool(false) || zip.Number(0) != 0;
-    // zippata is 0 for the .zip and .rar files among RhythmVerse's own too, which
-    // their names give away
-    if (hosted && !zipped && file_hosts::CanDownload(Absolute(url))) {
+    // zipped or not (its zippata, which some .zip files don't have): a .zip is
+    // unpacked, and a .rar's name gives it away
+    if (hosted && file_hosts::CanDownload(Absolute(url))) {
         song.download_url = Absolute(url);
     } else if (!hosted && file_hosts::CanDownload(url)) {
         // on a site band3 can download from too (file_hosts.h)

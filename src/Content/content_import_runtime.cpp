@@ -551,7 +551,7 @@ RunnerResult RunImportCommand(const RunnerCall& call) {
     if (!proc.started) {
         out.error = "Could not start Python runtime: " + proc.error;
     } else if (proc.cancelled) {
-        out.error = "Import cancelled";
+        out.error = "Import canceled";
     } else if (proc.exit_code != 0 && out.error.empty()) {
         out.error = "Importer exited with code " + std::to_string(proc.exit_code);
     }

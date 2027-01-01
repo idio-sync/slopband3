@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -53,7 +54,21 @@ struct Box {
     std::optional<float> progress;
     // the selection bar, gliding to the choice picked (drawing moves it)
     mutable Glide glide;
+    // choices taller than the screen scroll: the first one drawn, and the
+    // selection last scrolled to (drawing moves both)
+    mutable int first = 0;
+    mutable int shown = -1;
 };
+
+struct ChoiceSpan {
+    int first = 0;
+    int count = 0;
+    bool operator==(const ChoiceSpan&) const = default;
+};
+// the choices to draw in `room`, `heights` being each one's: all when they
+// fit, else as many whole ones as do from `first`, moved as little as brings
+// `selected` into view (-1: any may be out of it) and leaves no room at the end
+ChoiceSpan VisibleChoices(std::span<const float> heights, float room, int first, int selected);
 
 // moves the box's selection for `action`, wrapping; the choice A (or B, for
 // its cancel) picks, if one is

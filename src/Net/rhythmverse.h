@@ -88,9 +88,9 @@ struct Song {
     // when it gives none
     std::string hash;
     // set only for the files band3 can download: the ones RhythmVerse hosts
-    // itself, unzipped, and the ones on a site file_hosts.h can download from
-    // (MediaFire, Google Drive...), where it's that site's link. The rest are
-    // on another site (`host`), zipped, or the official DLC's store page.
+    // itself, and the ones on a site file_hosts.h can download from (MediaFire,
+    // Google Drive...), where it's that site's link; a .zip is unpacked. The rest
+    // are on another site (`host`), a .rar, or the official DLC's store page.
     std::string download_url;
     // the other site's name, e.g. www.mediafire.com, whether band3 can
     // download from it or not

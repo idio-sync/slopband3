@@ -12,7 +12,9 @@
 #include <vector>
 #include "generated/band3_init.h"
 #include "src/Game/DataArray.h"
+#include "src/Game/Script.h"
 #include "src/Game/Symbol.h"
+#include "src/Game/av_settings_menu.h"
 #include "src/Game/overshell_pc_menu.h"
 #include "src/Game/party_mode.h"
 #include "src/Hooks/overshell_power_off.h"
@@ -24,6 +26,7 @@
 // many rows as the slot's frame holds and scrolls past them
 // (overshell::OptionsRows). Party mode (src/Game/party_mode.h) takes the
 // entries it hides out of the same arrays first, and out of game_options.lst's.
+// System Settings loses Dolby Digital (src/Game/av_settings_menu.h).
 // rb3-xenon, src/system/ui/UIList.cpp (OnSetData) and
 // src/band3/meta_band/OvershellSlot.cpp (OnMsg(const UIComponentSelectMsg&)).
 
@@ -221,6 +224,22 @@ void RemovePartyEntries(PPCContext& ctx, uint8_t* base, std::string_view name, u
     }
 }
 
+// Takes Dolby Digital out of System Settings: its row out of the script's own
+// array, for good, and each slot's tick boxes up a row
+void RemoveDolby(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
+    const uint32_t array = SetDataArray(base, msg);
+    if (!array) return;
+    if (const auto index = band3::av_settings::DolbyIndex(band3::av_settings::kList, Entries(base, array))) {
+        // DataArray::Remove(this, int index)
+        PPCContext call = CallContext(ctx);
+        call.r3.u64 = array;
+        call.r4.u64 = *index;
+        DataArray__Remove(call, base);
+        REXLOG_INFO("overshell: Dolby Digital taken out of System Settings; it does nothing on a PC");
+    }
+    band3::RunScriptWithThis(ctx, base, ObjectOf(base, list), band3::av_settings::kTickBoxScript);
+}
+
 // the Options the overshell's Options entry opens: game_options.lst, with one
 // of setup_game_options_list's own entries
 bool IsGameOptions(std::string_view name, std::span<const std::string_view> entries) {
@@ -230,6 +249,10 @@ bool IsGameOptions(std::string_view name, std::span<const std::string_view> entr
 
 void AddEntries(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t msg) {
     const std::string_view name = ObjectName(base, ObjectOf(base, list));
+    if (name == band3::av_settings::kList) {
+        RemoveDolby(ctx, base, list, msg);
+        return;
+    }
     const band3::party::Hidden hidden(REXCVAR_GET(party_mode), REXCVAR_GET(party_hidden_items));
     if (name == "game_options.lst" && hidden.Any()) {
         const uint32_t array = SetDataArray(base, msg, true);

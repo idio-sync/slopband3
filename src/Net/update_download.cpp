@@ -37,7 +37,7 @@ std::string DownloadFile(const Asset& asset, const std::filesystem::path& file, 
     const std::string error = web::Download(asset.url, part, hooks, asset.size);
     if (!error.empty()) {
         fs::remove(part, ec);
-        return stopped ? "the download was cancelled" : error;
+        return stopped ? "the download was canceled" : error;
     }
     return FinishFile(part, file, asset);
 }

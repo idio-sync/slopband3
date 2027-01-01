@@ -1,5 +1,6 @@
 #include "settings_screen.h"
 #include "src/Audio/pw_audio_driver.h"
+#include "src/Audio/speaker_output.h"
 #include "src/Content/game_version.h"
 #include "src/Launcher/setup_facts.h"
 #include "src/Content/live_content.h"
@@ -336,6 +337,7 @@ std::string SettingsScreen::RowValue(const Row& row) const {
         case Control::kPattern: return kPatterns[lights_pattern_].first;
         case Control::kLightsOff: return "Send";
         case Control::kRequestsBot: return RequestsBotValue();
+        case Control::kSpeakers: return audio::SpeakerValue(audio::CurrentSpeakerOutput());
         case Control::kRoomsCheck: {
             const rooms::ServerCheck check = rooms::CurrentServerCheck();
             // a test of another server says nothing of this one
@@ -808,6 +810,8 @@ void SettingsScreen::RunControl(const Row& row, int delta) {
     case Control::kRequestsBot:
         if (delta == 0) RequestsBot();
         break;
+    // only tells: the PC's speaker setup decides it
+    case Control::kSpeakers: break;
     case Control::kRoomsCheck: {
         if (delta != 0) break;
         const std::string server = model_.Value("liveless_rooms_server");
@@ -2027,7 +2031,7 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kVideosList:
             about = "Manage music videos for each song: find, sync, or adjust offsets.";
             break;
-        case Control::kResetMix: about = "Puts every part back to 100%."; break;
+        case Control::kResetMix: about = "Resets all parts to 100%."; break;
         case Control::kCharactersList:
             about = "Hide custom characters from Rock Band 3 Deluxe or your custom folders.";
             break;
@@ -2049,8 +2053,8 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
                     "kept so you can switch back.";
             break;
         case Control::kAddToSteam:
-            about = "Adds this band3 to your Steam library as Rock Band 3, with artwork from SteamGridDB. "
-                    "Asks first, and restarts Steam if it's running.";
+            about = "Adds band3 to your Steam library as Rock Band 3 with SteamGridDB artwork. "
+                    "Prompts before restarting Steam if it's running.";
             break;
         case Control::kImportSave: about = save_import_.ImportAbout(); break;
         case Control::kRestoreSave: about = save_import_.RestoreAbout(); break;
@@ -2080,6 +2084,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         case Control::kListenBrainzCheck:
             about = "Checks whether the token above is valid and shows the linked account.";
             break;
+        case Control::kSpeakers:
+            about = audio::SpeakerAbout(audio::CurrentSpeakerOutput());
+            break;
         case Control::kRoomsCheck:
             about = "Pings the Rooms server above without logging in and reports latency and server "
                     "version. Tests Rooms only (GoCentral has its own test).";
@@ -2101,9 +2108,9 @@ void SettingsScreen::DrawRowDetail(ImDrawList* dl, const Row& row, float x, floa
         y += 10;
         Paragraph(dl,
                   host_.where == Where::kInGame
-                      ? "You'll hear the change when the song resumes. Rock Band 3's own volume "
-                        "sliders still apply on top."
-                      : "Rock Band 3's own volume sliders still apply on top.",
+                      ? "Changes apply when the song resumes. Rock Band 3's in-game volume "
+                        "sliders still apply."
+                      : "Rock Band 3's in-game volume sliders still apply.",
                   x, y, width, color::kMuted);
     }
 
@@ -2531,6 +2538,12 @@ void SettingsScreen::DrawHelp(ImDrawList* dl, ImGuiIO& io) {
                                                                 : "Back"},
                  {HelpButton::kY, undo ? "Undo" : "Reset"},
                  {HelpButton::kX, search_ ? "Type more" : "Search"}};
+        // a row that only tells has nothing to change or reset
+        if (row && row->kind == RowKind::kControl && row->control == Control::kSpeakers) {
+            std::erase_if(items, [](const auto& item) {
+                return item.button == HelpButton::kA || item.button == HelpButton::kY;
+            });
+        }
     }
     const bool play = host_.where == Where::kLauncher && !typing_ && !box_ && !capture_;
     const int hovered = DrawHelpBar(dl, ImVec2(0, At(0, kHelpTop).y), ImVec2(io.DisplaySize.x, io.DisplaySize.y),

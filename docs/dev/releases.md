@@ -13,9 +13,33 @@ build, makes a release of them tagged `nightly-<date>-<commit>` and marked the l
 (`releases/latest` always links the newest). The 10 newest nightlies are kept, so a build
 with a breaking bug can be rolled back from; older ones and their tags are deleted. The Last.fm key comes from the repository's
 `BAND3_LASTFM_API_KEY` / `BAND3_LASTFM_API_SECRET` Actions secrets, and each run keeps the
-builds' `.map` and `.pdb` as artifacts for 90 days. `python tools/publish_nightly.py
+builds' `.map` and `.pdb`, and the Android library with its symbols (`.so`), as artifacts for 90 days. `python tools/publish_nightly.py
 --dispatch <commit>` (or Actions › Nightly › Run workflow) starts it for a pushed commit
 right away.
+
+A few more builds never hold the release back, and each adds its zip to it when it finishes:
+64-bit ARM Linux and Windows and Apple Silicon macOS, called untested, and the
+[Android app](../android.md), called experimental. The first Android or ARM Windows build after
+a new SDK version (or NDK, or `rexglue-win-arm64.patch`) takes longer, as it builds rexglue's
+SDK from source and caches it. A new run on main cancels one that's still building these.
+
+### The Android app's signing key
+
+Android installs an update only over an app signed with the same key, and uninstalling the app
+to get past that deletes the player's save. So every nightly has to be signed with one key, from
+the repository's `ANDROID_KEYSTORE` Actions secret. Without it each build makes up its own, and
+the run says so in a warning. To make the key, once:
+
+```
+keytool -genkeypair -keystore slopband3.keystore -storetype PKCS12 -storepass android \
+  -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=slopband3"
+base64 -w0 slopband3.keystore
+```
+
+The password and alias have to be those, as rexglue signs with them; what's secret is the file.
+Save what the last command prints as `ANDROID_KEYSTORE` in Settings › Secrets and variables ›
+Actions, and keep the file somewhere safe: a lost key can't be made again.
 
 ## The update check
 
@@ -32,7 +56,7 @@ commit, never checks.
 ### Rock Band 3 Deluxe's
 
 With the same setting on, any build also says when the player's Deluxe is out of date
-(`src/Net/deluxe_check.h`): on the hub's card, in a colour from 30 days behind, and on the
+(`src/Net/deluxe_check.h`): on the hub's card, in a color from 30 days behind, and on the
 Game version screen. Deluxe's version file has the commit it was built from
 (`r1799+228fb43`), and the last successful run of its `build.yml` on `develop` has the commit
 of the zips on its rolling release, whose tag never moves. GitHub's comparison of the two
@@ -73,7 +97,7 @@ Update now saves the launcher's unsaved settings, then:
    a fresh executable), so a running executable or loaded library can move on Windows. The
    executable's own two moves come last, back to back. If a move fails, the moves made so far
    are undone and the hub says why, with the release's page offered instead. A failed or
-   cancelled update deletes its download straight away.
+   canceled update deletes its download straight away.
 4. Writes `update/state.toml` (the previous and current commits, the date) and restarts band3
    with `--launcher=true`, so the new build opens on the hub, which says "Updated to
    `<commit>`" once.

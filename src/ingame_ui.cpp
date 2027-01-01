@@ -48,6 +48,7 @@
 #include "paths.h"
 #include "resource_stats.h"
 #include "settings.h"
+#include "Content/drop_runner.h"
 #include "Game/overshell_pc_menu.h"
 #include "Hooks/achievement_hooks.h"
 #include "Hooks/frame_pacing.h"
@@ -56,6 +57,8 @@
 #include "Input/instrument_lab.h"
 #include "Input/menu_shortcut_dialog.h"
 #include "Input/mouse_cursor_dialog.h"
+#include "Input/touch_driver.h"
+#include "Input/touch_overlay.h"
 #include "Launcher/binds.h"
 #include "Launcher/ingame_settings_dialog.h"
 #include "Launcher/launcher_cvars.h"
@@ -69,6 +72,7 @@
 #include "Net/liveless_rooms.h"
 #include "Net/online_hooks.h"
 #include "Net/song_pick_qr.h"
+#include "Hooks/blitz_hud.h"
 #include "Party/party_screen_dialog.h"
 #include "Hooks/head_to_head_gauge_dialog.h"
 #include "Video/visualizer.h"
@@ -162,8 +166,8 @@ std::vector<band3::launcher::ui::Banner> TakeNotices() {
   std::vector<band3::launcher::ui::Banner> banners;
   for (band3::notices::Notice& n : band3::notices::Take()) {
     band3::launcher::ui::Banner& b = banners.emplace_back(band3::launcher::ui::Banner{
-        .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line),
-        .highlight = n.highlight, .detail = std::move(n.detail)});
+        .key = std::move(n.key), .title = std::move(n.title), .line = std::move(n.line), .error = n.error,
+        .highlight = n.highlight, .detail = std::move(n.detail), .end = n.end});
     if (!n.achievement) continue;
     b.icon = std::format("{}{}", kAchievementIcon, *n.achievement);
     if (b.line.empty()) {
@@ -201,10 +205,14 @@ struct InGameUI::Dialogs {
   std::unique_ptr<band3::party_queue::PartyScreenDialog> party_screen;
   // Head to Head's gauge between the highways (head_to_head_gauge_dialog.h)
   std::unique_ptr<band3::head_to_head::gauge::GaugeDialog> head_to_head_gauge;
+  // Blitz's parts and multipliers, beside the highway (blitz_hud.h)
+  std::unique_ptr<band3::blitz::HudDialog> blitz_hud;
   std::unique_ptr<band3::input::InstrumentLabDialog> instrument_lab;
   std::unique_ptr<band3::input::MenuShortcutDialog> menu_shortcut;
   // hides the mouse pointer (mouse_cursor), see src/Input/mouse_cursor_dialog.h
   std::unique_ptr<band3::input::MouseCursorDialog> mouse_cursor;
+  // the touch screen's lanes and buttons (touch_controls)
+  std::unique_ptr<band3::input::TouchOverlayDialog> touch_overlay;
   std::unique_ptr<band3::launcher::InGameSettingsDialog> ingame_settings;
   std::unique_ptr<band3::render::NativeViewDialog> native_view;
   bool hidden = false;
@@ -274,6 +282,7 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
       });
   // hidden: the launcher is up
   d.mouse_cursor = std::make_unique<band3::input::MouseCursorDialog>([&d] { return d.hidden; });
+  d.touch_overlay = std::make_unique<band3::input::TouchOverlayDialog>();
   d.ingame_settings = std::make_unique<band3::launcher::InGameSettingsDialog>(
       nullptr,
       band3::launcher::InGameHost{
@@ -310,6 +319,10 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
           .text_entered = [](const std::optional<std::string>& text) { band3::keyboard_xam::Finish(text); },
           .immediate_drawer = [] { return band3::ui::TextureDrawer(); },
           .notices = [] { return TakeNotices(); },
+          // the launcher shows it itself while it's up
+          .drop_question = [&d] {
+            return d.hidden ? std::optional<band3::content::drop::Question>() : band3::content::drop::Pending();
+          },
           .banner_icon = [&d](std::string_view key) { return d.AchievementIcon(key); },
           .online =
               band3::launcher::OnlineHost{
@@ -343,6 +356,9 @@ InGameUI::InGameUI(Host host) : dialogs_(std::make_unique<Dialogs>()) {
   d.head_to_head_gauge = std::make_unique<band3::head_to_head::gauge::GaugeDialog>(
       nullptr, [] { return band3::ui::TextureDrawer(); },
       [&d] { return d.ingame_settings && d.ingame_settings->Showing(); });
+  d.blitz_hud = std::make_unique<band3::blitz::HudDialog>(
+      nullptr, [&d] { return d.ingame_settings && d.ingame_settings->Showing(); },
+      [&d]() -> const band3::launcher::ui::Skin& { return d.ingame_settings->ReadySkin(); });
   // Escape: band3's pause menu (resume, settings, the Instrument Lab, quit)
   binds::Register("bind_pause_menu", [&d] {
     if (d.ingame_settings && !d.hidden) d.ingame_settings->TogglePause();
@@ -374,6 +390,8 @@ void InGameUI::SetHidden(bool hidden) {
   if (dialogs_->song_pick_qr) dialogs_->song_pick_qr->set_hidden(hidden);
   if (dialogs_->party_screen) dialogs_->party_screen->set_hidden(hidden);
   if (dialogs_->head_to_head_gauge) dialogs_->head_to_head_gauge->set_hidden(hidden);
+  if (dialogs_->blitz_hud) dialogs_->blitz_hud->set_hidden(hidden);
+  band3::input::touch::SetHidden(hidden);
 }
 
 }  // namespace band3

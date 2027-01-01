@@ -29,6 +29,19 @@ void SetPlayersInBand(uint32_t players);
 uint32_t PlayersInBand();
 bool PlayerInBand(uint32_t player);
 
+// the players whose chart is on two lanes this song (src/Hooks/two_lanes.cpp),
+// bit n for player n, for how their gamepad plays it (gamepad_guitar.h)
+void SetTwoLanePads(uint32_t players);
+bool TwoLanePad(uint32_t player);
+
+// The player playing Blitz this song (src/Hooks/blitz.cpp), whose LB and RB
+// change parts; -1 for nobody. Their presses, counted as they're read (left
+// -1, right 1 each) and taken by the game's thread.
+void SetBlitzPad(int player);
+bool BlitzPad(uint32_t player);
+void AddPartSteps(int steps);
+int TakePartSteps();
+
 // playing while a song is being played; menus otherwise
 midi_keys::Mode CurrentKeysMode();
 

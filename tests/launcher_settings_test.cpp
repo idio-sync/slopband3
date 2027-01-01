@@ -13,9 +13,11 @@
 #include <string>
 #include <toml++/toml.hpp>
 #include "src/Input/gamepad_guitar.h"
+#include "src/Hooks/frame_pacing.h"
 #include "src/Input/joypad_lag_status.h"
 #include "src/Launcher/generated_rows.h"
 #include "src/Launcher/launcher_settings.h"
+#include "src/graphics_defaults.h"
 #include "src/renderer_default.h"
 
 namespace fs = std::filesystem;
@@ -827,8 +829,28 @@ TEST_CASE("mic slots join without trailing blanks") {
     CHECK(JoinMicSlots(second) == ",Yeti");
 }
 
-TEST_CASE("the renderer's default is native on Windows, and an untouched one isn't saved") {
-#ifdef _WIN32
+TEST_CASE("a phone's graphics defaults are ones the settings take, and a PC's are as ever") {
+    using band3::settings::kPcGraphics;
+    using band3::settings::kPhoneGraphics;
+    const auto cap = band3::pacing::ParseFrameCap(kPhoneGraphics.frame_cap);
+    REQUIRE(cap);
+    CHECK(cap->mode == band3::pacing::FrameCapMode::kFixed);
+    CHECK(cap->hz == 60.0);
+    // one the launcher's Render resolution lists, with no supersampling
+    const Setting* height = FindSetting(SettingTable(), "native_max_height");
+    REQUIRE(height);
+    const std::string choice = std::to_string(kPhoneGraphics.max_height) + "|100";
+    CHECK(std::ranges::any_of(height->choices, [&](const Choice& c) { return c.value == choice; }));
+
+    CHECK(std::string_view(kPcGraphics.frame_cap) == "display");
+    CHECK(kPcGraphics.max_height == 0);
+    CHECK_FALSE(kPcGraphics.fsr);
+    CHECK(kPcGraphics.depth_of_field);
+    CHECK(kPcGraphics.motion_blur);
+}
+
+TEST_CASE("the renderer's default is native on Windows and Android, and an untouched one isn't saved") {
+#if defined(_WIN32) || defined(__ANDROID__)
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "native");
 #else
     CHECK(std::string_view(band3::settings::kDefaultRenderer) == "emulated");
@@ -1004,22 +1026,19 @@ TEST_CASE("renderer offers native and emulated on Windows and Linux, both only o
     }
 }
 
-TEST_CASE("drawing the world ahead shows on Windows only") {
-    // Linux's upload path never draws it ahead (native_upload_pipeline)
+TEST_CASE("the native renderer's performance rows show on Linux too") {
     GraphicsTab windows("native");
     GraphicsTab linux_tab("native");
     linux_tab.f.env.windows = false;
     linux_tab.model.emplace(SettingTable(), linux_tab.f.env, linux_tab.f.store);
-    for (const char* cvar : {"native_world_ahead_auto"}) {
+    // Linux's frames are shown in place too, so it draws the world ahead
+    for (const char* cvar : {"native_world_ahead_auto", "native_deferred_decode_threads"}) {
         INFO(cvar);
         const Setting* row = FindSetting(SettingTable(), cvar);
         REQUIRE(row);
         CHECK(windows.model->Visible(*row));
-        CHECK_FALSE(linux_tab.model->Visible(*row));
+        CHECK(linux_tab.model->Visible(*row));
     }
-    const Setting* threads = FindSetting(SettingTable(), "native_deferred_decode_threads");
-    REQUIRE(threads);
-    CHECK(linux_tab.model->Visible(*threads));
 }
 
 TEST_CASE("VR's rows show on Windows with the native renderer, its others once it's on") {

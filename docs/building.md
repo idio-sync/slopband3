@@ -18,10 +18,11 @@
     videos](settings.md#music-videos) comes with the source in `deps/`, a trimmed LGPL build
     (rebuilt by `tools/build_ffmpeg.sh` in MSYS2's MinGW64 shell). `-DBAND3_FFMPEG_ROOT=<folder>`
     uses another; `-DBAND3_FFMPEG=OFF` leaves it out.
-  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang-20 lld-20 g++-13
+  - **Linux:** `sudo apt install build-essential git cmake ninja-build clang-20 lld-20 llvm-20 g++-13
     libasound2-dev libcurl4-openssl-dev libpipewire-0.3-dev libvulkan-dev`. The SDK asks for
     clang 20 or newer, lld and GCC 13's C++ library, and picks GCC 13's over a newer one that's
-    installed too. libvulkan-dev is for Vulkan's headers. ALSA is for MIDI drum kits, libcurl for
+    installed too. llvm-20 has `llvm-profdata`, for [the profile](#the-profile). libvulkan-dev
+    is for Vulkan's headers. ALSA is for MIDI drum kits, libcurl for
     [RhythmVerse](integrations.md#rhythmverse) and PipeWire's headers for `pipewire_audio`
     (band3 opens PipeWire's library itself, so it still starts without it); band3 builds
     without them, minus those features. FFmpeg for music videos comes with the source in `deps/`, as on Windows
@@ -73,10 +74,10 @@ ninja -C out/build/linux-amd64-release
 PlayStation and Wii instrument dongles need a udev rule to be readable by your user; see
 [Instruments](instruments.md#playstation-and-wii-instruments-experimental).
 
-## 64-bit ARM Linux and macOS (untested)
+## 64-bit ARM Linux and Windows, and macOS (untested)
 
-These build but haven't been run yet. The nightly makes both, the macOS one only when a
-run asks for it, and calls them untested.
+Nobody has run these yet. The nightly tries all three every time, calls them untested, and
+goes out without one that doesn't build.
 
 64-bit ARM Linux is cross-compiled, from Windows or x86-64 Linux, against an Ubuntu 24.04
 arm64 sysroot. Put rexglue's `linux-arm64` SDK zip in `out/arm64/sdk/` (so that
@@ -99,17 +100,40 @@ system's FFmpeg at run time, not band3's x86-64 one.
 The sysroot has GCC 13's C++ library, the one the SDK is built with; the SDK refuses any
 other.
 
+64-bit ARM Windows builds on an ARM Windows PC. rexglue releases no `win-arm64` SDK, and
+v0.16.1's source needs `rexglue-win-arm64.patch` to compile for it, so build the SDK first,
+from an ARM64 developer prompt with clang 22, CMake and Ninja (in Git Bash, from band3's
+folder):
+
+```
+git -c core.autocrlf=false clone --branch v0.16.1 --recurse-submodules https://github.com/rexglue/rexglue-sdk.git ../rexglue-sdk
+git -C ../rexglue-sdk apply "$PWD/rexglue-win-arm64.patch"
+cmake -S ../rexglue-sdk --preset win-arm64 -DREXGLUE_BUILD_TESTS=OFF
+cmake --build ../rexglue-sdk/out/build/win-arm64 --config Release --target install
+```
+
+Put `../rexglue-sdk/out/install/win-arm64` at `.rexglue-sdk`, then build as on
+[Windows](#windows) with the `win-arm64-release` preset. `deps/` has no ARM FFmpeg or
+projectM, GameInput's package has no ARM library, and Content Import's Python is x86-64's, so
+this build plays only the music videos Media Foundation can and goes without the MilkDrop
+visualizer, Xbox One instruments and Content Import.
+
 macOS (Apple Silicon) builds on a Mac with rexglue's `mac-arm64` SDK in `.rexglue-sdk`,
 `brew install ninja pkg-config ffmpeg`, and the `mac-arm64-release` preset. It targets
-macOS 13.3, as the SDK's libraries do. It has never been compiled: the macOS code
-paths (`__APPLE__` in `src/`) were written without a Mac. Off Windows band3 has
-mostly assumed Linux; `src/process_info.h` (the command line and executable, which
+macOS 13.3, as the SDK's libraries do. The macOS code paths (`__APPLE__` in `src/`) were
+written without a Mac; CI's compile check compiles them on one, but nobody has run them.
+Off Windows band3 has mostly assumed Linux; `src/process_info.h` (the command line and executable, which
 Linux reads from `/proc`) and `src/from_chars.h` (floating-point parsing, which
 Apple's C++ library doesn't offer on macOS 13.3) cover what macOS lacks. To catch
 what Apple's C++ library rejects without a Mac, the compile check
 (`tools/compile_check`) can be cross-compiled for ARM Linux against Ubuntu's
 libc++ (`libc++-18-dev` in the sysroot, `-DCMAKE_CXX_FLAGS="-nostdinc++ -isystem
 <sysroot>/usr/lib/llvm-18/include/c++/v1"`).
+
+## Android (experimental)
+
+The `android-arm64-release` preset makes an APK, which the nightly has too. It needs rexglue's SDK built for Android from
+source: [Android](android.md#building).
 
 ## Build tag
 
@@ -157,7 +181,7 @@ regenerating `settings-reference.md` after a setting changes.
 When band3 crashes (`abort()`, `std::terminate`, or an unhandled exception or fatal signal),
 it writes the stack to the log and to `logs/crash-<start>-<pid>.txt` beside the executable.
 
-- The report's header names the build and binary (link time stamp, or Linux build id).
+- The report's header names the build and binary (link time stamp, or Linux and Android build id).
 - The next start tells the player where it is, and after a native renderer GPU hang suggests
   `renderer = emulated`. Its **Report** button opens the launcher on **Report a Bug**, which
   zips the run's log and crash report with the player's details taken out
@@ -186,6 +210,9 @@ python tools/symbolize.py out/build/win-amd64-release/logs/crash-20261006-142122
 python3 tools/symbolize.py --elf band3 logs/crash-20261006-142122-29936.txt
 ```
 
+- An Android report's frames are `libband3.so+0x...`. The app's library has no symbols, so pass the
+  build's own as `--elf`: `out/build/android-arm64-release/symbols/libband3.so`, or the `.so` in the
+  nightly run's `symbols-android-arm64-release` artifact. That needs `llvm-addr2line`.
 - Frames in the SDK's libraries stay unnamed: the SDK ships no symbols.
 - `BAND3_CRASH_TEST=abort`, `terminate`, `access-violation` or `stack-overflow` in the
   environment crashes band3 that way, to check the reporting.
@@ -221,6 +248,8 @@ For checks that run the game itself, see the [test harness](dev/test-harness.md)
 - The [test harness](dev/test-harness.md) launches the game and drives it with scripts
   (`tools/band3ctl.py`, `tests/game/*.b3t`).
 - [Render checks](dev/render-checks.md) set the native renderer's picture against the game's.
+- [The profile](#the-profile) below is what the compiler optimizes for.
+- [Direct calls](#direct-calls) below is how hooks are found and linked.
 - [Profiling](#profiling) below uses Tracy.
 - [Native renderer internals](dev/native-renderer-internals.md) has how the renderer works.
 
@@ -237,6 +266,51 @@ old SDK and fails as soon as band3 uses something only the new one has.
 2. Update the SDK link and version under [Requirements](#requirements) above and in the
    README's quick start.
 3. Run the compile check above against the new SDK before pushing.
+
+## The profile
+
+Release builds are optimized for `profiles/band3.proftext`, which counts how often each piece
+of the recompiled game and of band3 ran in recorded play: about 4% less work a frame on the
+game's thread, measured on two songs on Windows (2026-12-31). A function that has changed since
+the recording is compiled as without a profile, so an old one does no harm. It needs the
+compiler's own `llvm-profdata`, which LLVM's Windows installer brings; without it, configure
+warns and builds without the profile. `-DBAND3_PROFILE=off` does without it too.
+
+On Windows, build with the LLVM it was recorded with, 23.1.2, to get all of it: clang 22 names
+and counts some of band3's own functions differently, and compiles those as without a profile.
+Clang also names what's in an unnamed namespace by its source's full path there, so the profile
+has the source instead, and configure puts in the names for your folder
+(`cmake/profile_names.cmake`), and names any source it found none for. Linux's names differ
+altogether: only the recompiled game's functions are optimized for the profile there.
+
+Record again when much of the recompiled code has changed (a new SDK, new codegen options), or
+much of the renderer (`src/Render`):
+configure as usual with `-B out/build/record -DBAND3_PROFILE=record`, build, then play it with
+`python tools/record_profile.py out/build/record/band3.exe` (Windows, about 25 minutes, with
+nothing else running) and commit the new `profiles/band3.proftext`. Recorded with another LLVM,
+it needs `LLVM_VERSION` in `.github/workflows` to follow.
+
+## Direct calls
+
+The generated code calls every function of the game by a weak name, so that a hook in `src` can
+replace any of them, and the compiler can't inline a call to something that may be replaced.
+x86-64 Windows and Linux release builds call the functions no hook replaces directly, and
+optimize at link time (ThinLTO), which inlines across files: on Windows 4 to 5% less work a frame
+on the game's thread in one song and 2 to 3% in another, on top of the profile's (2027-01-01);
+not measured on Linux yet. Neither does much without the other.
+The executable is about 5 MB larger, and a full build takes about a minute longer.
+
+Each build reads which functions are hooked from `src` (`cmake/direct_calls_lists.cmake`), and a
+new hook recompiles the generated files that call its function. A hook is found if its line
+starts with a macro in capitals that has the function first: `extern "C" REX_FUNC(Game__Poll)`,
+`REX_HOOK(Game__Poll, ...)` or a macro of band3's own. Calls would go past a hook that isn't
+found, so the build checks the link map (`cmake/direct_calls_check.cmake`) and stops, naming the
+function. It stops too if a library has a function of the same name as one of the game's.
+
+`-DBAND3_DIRECT_CALLS=OFF` builds without all this. On Linux it needs an lld that reads what
+clang writes, best of the same version; configure tries it, and warns and builds without if it
+doesn't. Other systems don't have it yet. In a crash trace, an inlined function goes by the name
+of the one it was inlined into.
 
 ## Profiling
 

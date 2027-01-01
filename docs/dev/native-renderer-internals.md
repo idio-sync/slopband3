@@ -8,8 +8,9 @@ commits that made them have the rest.
 
 With `native_fill_window` on (the default), the game draws at the window's shape
 ([below](#filling-the-window)); off, the picture keeps the game's 16:9 with black bars, or
-stretches with `present_letterbox` off. On Windows frames reach the window without leaving
-the GPU; elsewhere, with `native_view_backend` cpu, or with `native_present_zero_copy` off,
+stretches with `present_letterbox` off. Frames reach the window without leaving the GPU, on
+Linux too since 2026-12-28 (band3's own present there draws on the native renderer's device);
+with `native_view_backend` cpu, or with `native_present_zero_copy` off,
 each is read back and uploaded (the log says which: `native present: zero-copy` or
 `native present: uploading each frame (<why>)`). On Microsoft's software rasterizer (WARP)
 it draws on the CPU, since sharing the emulated GPU's Direct3D 12 device there crashes.
@@ -1135,11 +1136,10 @@ the background; the bars above and below it, and the player bar, still span the 
 
 With `renderer` native band3 doesn't load the emulated GPU at all. On Windows it presents on
 the SDK's Direct3D 12 device, which the native renderer draws on, zero-copy; on Linux it
-presents through the SDK's Vulkan presenter, each frame read back and uploaded: SDL_gpu and
-the SDK each make their own Vulkan device, so the presenter can't sample the native
-renderer's frames in place. With `native_upload_pipeline` (on) the next frame is recorded
-while the GPU draws and reads back the one before, and the presenter waits for the vertical
-blank (FIFO), as Direct3D 12's does. The
+presents by itself, with SDL_gpu on the native renderer's own Vulkan device, zero-copy too.
+Only where frames can't be shown in place is each read back and uploaded; then, with
+`native_upload_pipeline` (on), the next frame is recorded while the GPU draws and reads back
+the one before. The
 game still sends its GPU commands and waits on what the GPU does with them, so band3's
 sync-only GPU (`src/Render/sync_gpu/`) reads them and does only what the game waits on: the
 fences, the swap's interrupt, the vertical blanks, the occlusion queries' results (which
@@ -1160,7 +1160,7 @@ The harness's [`native_view stats`](test-harness.md#native_view-stats) `capture`
 
 | Field | |
 |---|---|
-| `capture` | what capturing cost the game's thread per game frame: `ms_per_frame` by hook (`mesh`, `multimesh`, `particles`, `rect`, `pass`, `present`, `other`), `us_per_draw`, counts `per_frame`, the caches' `sizes`, and with `native_view_capture_profile` on `steps_ms_per_frame`. Of the counts, `geom_copy_bytes` and `tex_copy_bytes` are the meshes' buffers and the textures' levels the game's thread copied out of guest memory where it saw them first or changed, to be decoded off it (`src/Render/deferred_decode.h`), `tex_decode_bytes` the RGBA it decoded itself (a render target's guest pixels, the noise map), and `deferred_decodes`, `deferred_decode_us` and `deferred_decode_bytes` (decoded Vertex, index and RGBA bytes) what the copies cost whoever took a capture with them first, the native renderer's worker or a `capture`: not the game's thread; of those, `deferred_bc_blocks` the block-compressed textures kept as blocks for the GPU (`native_bc_textures`; their bytes the blocks'), `deferred_bc_swizzled` those decoded to RGBA for a swizzle, and `deferred_bc_rgba` those kept as blocks whose RGBA something asked for after; `deferred_r8` the k_8 textures (movie planes) kept as their bytes for the GPU's R8 (`native_r8_textures`) and `deferred_r8_rgba` those whose RGBA something asked for after. `by_kind`'s `capture` has the game thread's three by kind of frame |
+| `capture` | what capturing cost the game's thread per game frame: `ms_per_frame` by hook (`mesh`, `multimesh`, `particles`, `rect`, `pass`, `present`, `other`), `us_per_draw`, counts `per_frame`, the caches' `sizes` (`deferred_waiting` there is the copies nobody has decoded yet: 0 most of the time), and with `native_view_capture_profile` on `steps_ms_per_frame`. Of the counts, `geom_copy_bytes` and `tex_copy_bytes` are the meshes' buffers and the textures' levels the game's thread copied out of guest memory where it saw them first or changed, to be decoded off it (`src/Render/deferred_decode.h`), `tex_decode_bytes` the RGBA it decoded itself (a render target's guest pixels, the noise map), and `deferred_decodes`, `deferred_decode_us` and `deferred_decode_bytes` (decoded Vertex, index and RGBA bytes) what the copies cost whoever took a capture with them first, the native renderer's worker or a `capture`: not the game's thread; of those, `deferred_bc_blocks` the block-compressed textures kept as blocks for the GPU (`native_bc_textures`; their bytes the blocks'), `deferred_bc_swizzled` those decoded to RGBA for a swizzle, and `deferred_bc_rgba` those kept as blocks whose RGBA something asked for after; `deferred_r8` the k_8 textures (movie planes) kept as their bytes for the GPU's R8 (`native_r8_textures`) and `deferred_r8_rgba` those whose RGBA something asked for after. `by_kind`'s `capture` has the game thread's three by kind of frame |
 | `by_kind` | the same frames by what they drew under even/odd rendering ([native renderer](../native-renderer.md)); `{}` while it's off. Each kind's `parts_ms_per_frame` has `decode` (the worker decoding what capture left it to, at first sight of a song's or a shot's content; in `ms` too) and planning's parts too (`plan_setup`, `plan_walk`, `plan_targets`, `premake` (render targets and texture arrays made ahead between frames, `native_view_premake_targets` and `native_view_premake_arrays`: not in the total), `plan_arrays`, `plan_arena`, `plan_reserve`, and record's `post_plan`, `acquire` (getting its command buffers from SDL_gpu), `first_draw` (their first draws, where SDL takes their descriptor heaps), `draw_slow` (later draws over 0.05 ms: another heap pair) and `uniform_slow` (pipeline binds and uniform pushes over 0.05 ms: SDL making a uniform buffer)), which don't add up to the total, the world passes' before the frame (in `pre`: `pre_plan`, `pre_walk`, `pre_targets`, `pre_arrays`, `pre_upload`, `pre_record`, `pre_acquire`, `pre_first_draw`, `pre_draw_slow`, `pre_uniform_slow`, `pre_submit`, `pre_wait`), and `submit`, every submission of the frame's command buffers (those before its end are in `record` too); `per_frame` has the command buffers submitted (`submits`: one, and one more at each texture pass with mips and, with `native_view_submit_points`, at the resolve), `acquires`, `uniform_slow` and `draw_slow` (those slow calls), the world passes' `pre_submits`, `pre_targets_made` and `pre_arrays_grown`, the render targets made (`targets_made`, `targets_returning`), found made ahead (`premade_used`), made ahead between frames (`targets_premade`), made ahead and not yet used (`premade_unused`) and the depth textures targets without depth share (`shared_depths`), texture arrays made ahead between frames (`arrays_premade`, `native_view_premake_arrays`) and those given their first texture (`arrays_premade_used`), forgotten (`evicted_rts`) and released (`rts_released`), the textures and meshes drawn for the first time, the filtered texture reads (a texture a draw) the device's samplers can do (`samples_hw`; they do with `native_view_hardware_sampling`) and why the rest can't: padded into a larger array layer, as not a power of two (`samples_npot`), under a class's least (`samples_small`) or past 2:1 (`samples_aspect`), or a sampler mode they lack (`samples_mode`), the arrays grown, an arena rebuild's meshes copied on the GPU (`arena_copied`), what was let go early for room (`textures_pressured`, `meshes_pressured`) and kept by the 30 s alone (`meshes_by_time`, `textures_by_time`, in a song), and `rts_mb`; `plan_max_ms` the most each part took; `plan_spikes` the frames whose planning took over 8 ms, every one, and `plan_spikes_at_cut` those at a camera cut or up to 2 game frames after; with `native_gpu_timestamps` (Direct3D 12) also `gpu_timed` (the frames with GPU timings), `gpu_ms` (the GPU's milliseconds by part, per frame timed; `idle` is the GPU waiting for the CPU between command buffers), `gpu_total_ms` (each frame's busy total, all but `idle`) and `gpu_marks_dropped`/`gpu_bad_spans` (0 when all went well) |
 
 ## Presenting details moved from the native renderer page
@@ -1192,7 +1192,8 @@ song's post frames went from 11.1 to 6.2 ms (median), latency from 22.5 to 17.5 
 repeated frames fell by a sixth, the picture the same. On a Radeon AI PRO R9700 at 120 Hz it
 made things worse, so only integrated GPUs and the Steam Deck get it by themselves
 (`native_world_ahead_auto`). The log says which applied, for example
-`native_world_ahead: on by itself (integrated GPU: AMD Radeon(TM) Graphics)`. On Linux it does
-nothing unless `native_upload_pipeline` is off too, which the window's frames otherwise go
-through: on the Steam Deck at 1080p the two together cut latency from 25 to 21 ms, but
-repeated frames went from 23 to 32 per 28 s.
+`native_world_ahead: on by itself (integrated GPU: AMD Radeon(TM) Graphics)`. It does nothing
+where frames are uploaded to the window with `native_upload_pipeline` on. Linux did that until
+2026-12-28; on the Steam Deck at 1080p, then, drawing ahead with that off cut latency from 25
+to 21 ms, but repeated frames went from 23 to 32 per 28 s. Now that the Deck's frames are
+shown in place it's on there by itself, which hasn't been measured.

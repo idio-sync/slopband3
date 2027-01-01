@@ -21,7 +21,7 @@ constexpr float kBodyLeft = 932, kBodyWidth = 298;
 // the portrait's room in the panel, in layout pixels
 constexpr float kPortraitHeight = 300;
 
-constexpr const char* kFilterNames[] = {"Every character", "Shown", "Hidden", "Favorites"};
+constexpr const char* kFilterNames[] = {"All characters", "Shown", "Hidden", "Favorites"};
 
 std::string Lower(std::string_view text) {
     std::string out(text);
@@ -118,8 +118,8 @@ std::vector<CharactersScreen::Item> CharactersScreen::Items() const {
     out.push_back({Item::kSearch, "Search"});
     out.push_back({Item::kFilter, "Show"});
     const std::vector<int> listed = Listed();
-    out.push_back({Item::kHideListed, "Hide every character listed"});
-    out.push_back({Item::kShowListed, "Show every character listed"});
+    out.push_back({Item::kHideListed, "Hide all listed"});
+    out.push_back({Item::kShowListed, "Show all listed"});
     // a band for each section of the overshell's list
     std::vector<content::SectionedCharacter> sectioned;
     for (const int i : listed) sectioned.push_back({characters_[size_t(i)].name, characters_[size_t(i)].title});
@@ -132,9 +132,9 @@ std::vector<CharactersScreen::Item> CharactersScreen::Items() const {
         for (const int i : members) out.push_back({Item::kCharacter, characters_[size_t(i)].title, i});
     }
     if (characters_.empty()) {
-        out.push_back({Item::kEmpty, "None yet: start the game once, and band3 lists them"});
+        out.push_back({Item::kEmpty, "No characters yet. Launch the game once so band3 can list them."});
     } else if (listed.empty()) {
-        out.push_back({Item::kEmpty, "No character matches"});
+        out.push_back({Item::kEmpty, "No matching characters"});
     }
     return out;
 }
@@ -177,9 +177,9 @@ void CharactersScreen::Activate(const Item& item) {
         const size_t count = Listed().size();
         if (count == 0) break;
         ShowBox(Box{.title = std::format("{} {} {}?", hide ? "Hide" : "Show", count, Characters(count)),
-                    .lines = {hide ? "They stop appearing in the game, and saved slots with one get a stand-in."
-                                   : "They appear in the game again."},
-                    .options = {hide ? "Hide them" : "Show them", "Cancel"},
+                    .lines = {hide ? "Hidden characters won't appear in game; saved slots using them get a stand-in."
+                                   : "These characters will appear in game again."},
+                    .options = {hide ? "Hide all" : "Show all", "Cancel"},
                     .selected = 1,
                     .cancel = 1,
                     .chosen = [this, hide](int choice) {
@@ -198,10 +198,9 @@ void CharactersScreen::Activate(const Item& item) {
         const size_t count = members.size();
         if (count == 0) break;
         ShowBox(Box{.title = std::format("{}: {} {}", item.label, count, Characters(count)),
-                    .lines = {"Hidden characters stop appearing in the game. Favorites are listed at the top of "
-                              "the overshell's character list too."},
-                    .options = {"Hide them", "Show them", "Make them favorites", "Take them out of favorites",
-                                "Cancel"},
+                    .lines = {"Hidden characters won't appear in game. Favorites also appear at the top of the "
+                              "character list."},
+                    .options = {"Hide all", "Show all", "Add to favorites", "Remove from favorites", "Cancel"},
                     .selected = 4,
                     .cancel = 4,
                     .chosen = [this, members](int choice) {
@@ -507,7 +506,7 @@ void CharactersScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads, bool over
         help.push_back({HelpButton::kX, favorite ? "Unfavorite" : "Favorite"});
         help.push_back({HelpButton::kB, back});
     } else if (current && current->kind == Item::kBand) {
-        help = {{HelpButton::kA, "Whole section"}, {HelpButton::kB, back}};
+        help = {{HelpButton::kA, "Section options"}, {HelpButton::kB, back}};
     } else {
         const char* a = current && current->kind == Item::kSearch   ? "Type"
                         : current && current->kind == Item::kFilter ? "Change"
@@ -552,7 +551,7 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
         const OnScreenKeyboard::Result r = DrawKeyboardPanel(
             dl, page, keyboard_,
             KeyboardPanel{.heading = "Search",
-                          .hint = "Part of a character's name. A keyboard plugged in types too.",
+                          .hint = "Part of a character's name (you can also type on a keyboard).",
                           .x = x,
                           .y = y,
                           .width = width},
@@ -593,24 +592,24 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
     case Item::kSearch:
         heading("Search");
         rule();
-        para("Lists only the characters with this in their name. Clear it to list them all.", color::kBody);
+        para("Filters characters by name. Clear to show all.", color::kBody);
         break;
     case Item::kFilter:
         heading("Show");
         rule();
-        para("Which characters the list shows. Left and right change it.", color::kBody);
+        para("Filter which characters are shown. Use Left/Right to change.", color::kBody);
         break;
     case Item::kHideListed:
-        heading("Hide every character listed");
+        heading("Hide all listed");
         rule();
-        para("Hides everyone the search and Show leave in the list: search a name, then hide that group. The game's "
-             "own 19 characters can't be hidden.",
+        para("Hides everyone matching the current search and filter. Rock Band 3's 19 built-in characters can't "
+             "be hidden.",
              color::kBody);
         break;
     case Item::kShowListed:
-        heading("Show every character listed");
+        heading("Show all listed");
         rule();
-        para("Brings back everyone the search and Show leave in the list.", color::kBody);
+        para("Unhides everyone matching the current search and filter.", color::kBody);
         break;
     case Item::kCharacter: {
         const content::ListedCharacter& c = characters_[size_t(item->index)];
@@ -626,25 +625,25 @@ void CharactersScreen::DrawPanel(ImDrawList* dl, const Page& page, const Item* i
         }
         const bool is_hidden = IsHidden(c.name);
         const bool stock = c.source == content::kSourceStock;
-        kv("In the game", is_hidden ? "Hidden" : "Shown", is_hidden ? color::kWarn : color::kGood);
+        kv("Status", is_hidden ? "Hidden" : "Shown", is_hidden ? color::kWarn : color::kGood);
         kv("Favorite", IsFavorite(c.name) ? "Yes" : "No", color::kText);
         kv("Section", SectionOf(item->index), color::kText);
-        kv("From", SourceName(c.source), color::kText);
+        kv("Source", SourceName(c.source), color::kText);
         y += 10;
-        para(is_hidden ? "Not in the character lists, and not picked at random. A slot saved with this character shows "
-                         "a stand-in, and comes back when you show it again."
-                 : stock ? "One of the game's own: it can't be hidden. X lists it under Favorites at the top of the "
-                           "overshell's character list."
-                         : "Hide it to keep it out of the game; nothing is deleted. X lists it under Favorites at the "
-                           "top of the overshell's character list.",
+        para(is_hidden ? "Hidden from character lists and random picks. Saved slots show a stand-in until you "
+                         "unhide them."
+                 : stock ? "Built-in Rock Band 3 character (can't be hidden). Press X to pin under Favorites at "
+                           "the top of the character list."
+                         : "Hide to keep out of character lists and random picks (nothing is deleted). Press X to "
+                           "pin under Favorites.",
              color::kMuted);
         break;
     }
     case Item::kBand:
         heading(item->label);
         rule();
-        para("A section of the overshell's character list, where Left and Right jump between sections. A hides, "
-             "shows or makes favorites of everyone listed in it.",
+        para("A section in the character list (use Left/Right in game to jump sections). Select to hide, show, or "
+             "favorite everyone in this section.",
              color::kBody);
         break;
     case Item::kEmpty: break;

@@ -30,6 +30,7 @@ std::string_view StateWords(rooms::State state) {
 }  // namespace
 
 void BannerQueue::Show(Banner banner, OnlineClock::time_point now) {
+    if (banner.end) return End(banner.key);
     const auto same = std::find_if(entries_.begin(), entries_.end(),
                                    [&](const Entry& e) { return !banner.key.empty() && e.banner.key == banner.key; });
     if (same != entries_.end()) {
@@ -129,7 +130,7 @@ std::string RoomsFooter(const rooms::Status& status, int liveless_port) {
     footer += StateWords(status.state);
     if (liveless_port != kRoomsPort) {
         footer += ". liveless_port is " + std::to_string(liveless_port) +
-                  ", but joins by code come to 9103";
+                  ", but room-code joins use port 9103";
     }
     return footer;
 }
@@ -141,17 +142,17 @@ std::string RoomsPortLine(const rooms::Status& status, int liveless_port) {
     // just online: the check waits for the router to open the port
     if (status.port_opening && status.port_check != rooms::PortCheck::kChecking &&
         status.port_check != rooms::PortCheck::kUnsupported) {
-        return label + "opening it on the router...";
+        return label + "opening on router...";
     }
     switch (status.port_check) {
         case rooms::PortCheck::kNotChecked:
             // a server that checks says so as it logs the game in
-            if (!status.game_socket_seen) return label + "checked once you're online";
+            if (!status.game_socket_seen) return label + "checked once online";
             return label + "not checked yet";
         case rooms::PortCheck::kChecking: return label + "checking...";
         case rooms::PortCheck::kOpen: return label + "open";
         case rooms::PortCheck::kClosed: return label + "closed";
-        case rooms::PortCheck::kUnsupported: return label + "this server can't check it";
+        case rooms::PortCheck::kUnsupported: return label + "server doesn't support port checks";
     }
     return {};
 }
@@ -167,8 +168,8 @@ std::vector<LanRow> LanRows(const lan::Status& status) {
     }
     if (!rows.empty()) return rows;
     // the discovery port taken: "looking" would never end
-    if (!status.error.empty()) return {{.name = "Can't look for games on this network", .detail = status.error}};
-    return {{.name = "Looking for games on this network..."}};
+    if (!status.error.empty()) return {{.name = "Couldn't scan for LAN games", .detail = status.error}};
+    return {{.name = "Looking for LAN games..."}};
 }
 
 std::string LanShownLine(const lan::Status& status, bool going_online) {

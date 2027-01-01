@@ -93,12 +93,12 @@ std::vector<Card> SongsScreen::Cards(const std::vector<OlderCopy>& copies) {
     cards.push_back({.id = kOpen,
                      .at = {kLeft, kTop, kMiddle, kTop + kTall},
                      .title = "Songs folder",
-                     .text = "Copy your DLC and custom songs into this folder.",
+                     .text = "Drop DLC and custom songs here.",
                      .action = "Open folder"});
     cards.push_back({.id = kFolder,
                      .at = {kLeft, kTop + kTall + kGap, kMiddle, kTop + kTall * 2 + kGap},
                      .title = "Another folder",
-                     .text = "Use a folder that already has your songs in it.",
+                     .text = "Add an existing folder of songs.",
                      .action = "Choose folder"});
     float y = kTop;
     for (const OlderCopy& copy : copies) {
@@ -117,7 +117,7 @@ std::vector<Card> SongsScreen::Cards(const std::vector<OlderCopy>& copies) {
                      .look = Card::Look::kLine,
                      .at = {kSecond, y, kRight, y + 74},
                      .title = copies.empty() ? "Choose a copy" : "Choose another copy",
-                     .text = "An .iso, a Games on Demand copy or an extracted folder"});
+                     .text = "Pick an .iso, Games on Demand folder, or extracted disc"});
     cards.push_back(
         {.id = kDone, .look = Card::Look::kButton, .at = {kSecond, 598, kRight, 650}, .title = "Done"});
     return cards;
@@ -176,7 +176,7 @@ void SongsScreen::Handle(Action action) {
 void SongsScreen::TakeWindowPick() {
     const auto answer = picker_.Take();
     if (!answer) return;
-    if (!answer->error.empty()) Note("The window didn't open: " + answer->error, false);
+    if (!answer->error.empty()) Note("Couldn't open file picker: " + answer->error, false);
     else if (answer->folder) import_.Picked(rex::string::to_path(*answer->folder));
 }
 
@@ -207,7 +207,7 @@ void SongsScreen::Draw(ImGuiIO& io, std::span<const NavPad> pads) {
                      running ? color::kText : note_good_ ? color::kGood : color::kBad);
     }
     DrawPageText(dl, page, kLeft, 600, kMiddle - kLeft,
-                 "Settings > Content Import can also bring over venues, characters and sounds.", color::kMuted);
+                 "You can also import venues, characters, and sounds in Settings > Content Import.", color::kMuted);
 
     const HelpItem help[] = {{HelpButton::kA, "Select"}, {HelpButton::kB, box_.Up() ? "Cancel" : "Back"}};
     const int hovered = DrawHelpBar(dl, ImVec2(0, page.At(0, 664).y), io.DisplaySize, help, input_.Keyboard(), false,

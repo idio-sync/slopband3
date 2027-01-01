@@ -17,7 +17,7 @@ set(BAND3_PROJECTM_ROOT "" CACHE PATH
     "A projectM shared build (bin/ or lib/) to use instead of deps/' zip")
 
 set(BAND3_PROJECTM_VERSION "4.2.0-9e26f5b")
-if(WIN32)
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     set(BAND3_PROJECTM_ZIP
         "${CMAKE_CURRENT_LIST_DIR}/../deps/projectm-${BAND3_PROJECTM_VERSION}-band3-win64.zip")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")

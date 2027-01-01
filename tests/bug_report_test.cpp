@@ -489,9 +489,9 @@ TEST_CASE("the server's answers are read, and only its own words are shown") {
     CHECK(ReadReply(202, R"({"number":"K7M2QX"})", "").number == "K7M2QX");
     CHECK(ReadReply(202, R"({"number":"K7M2QX"})", "").error == "");
     CHECK(ReadReply(429, R"({"error":"That's enough for today."})", "").error == "That's enough for today.");
-    CHECK(ReadReply(413, "", "").error == "The report is too big for band3's server.");
-    CHECK(ReadReply(502, "<html>Bad gateway</html>", "").error == "band3's server couldn't take the report (it answered 502).");
-    CHECK(ReadReply(0, "", "couldn't connect").error == "band3's server didn't answer: couldn't connect.");
+    CHECK(ReadReply(413, "", "").error == "Report is too large for band3's server.");
+    CHECK(ReadReply(502, "<html>Bad gateway</html>", "").error == "band3's server rejected the report (HTTP 502).");
+    CHECK(ReadReply(0, "", "couldn't connect").error == "No response from band3's server: couldn't connect.");
     // a page that isn't the server's
     for (const char* body : {"<html>Sign in to Wi-Fi</html>", "{}", R"({"number":""})", R"({"number":"<b>hello</b>"})"}) {
         CHECK(ReadReply(202, body, "").number == "");

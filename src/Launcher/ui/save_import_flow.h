@@ -56,6 +56,9 @@ private:
     void StageAndTell(std::string error, const std::string& what);
     // the profiles to choose from; one (the SDK's) when there's no list
     std::vector<profiles::Profile> Profiles() const;
+    // whose save a backup is, for the list; "" when there's one profile, or
+    // the backup doesn't say
+    std::string ProfileName(const save_import::Backup& backup) const;
     // "Import" (one profile) or "Into <name>" for each, then Cancel, the
     // profile `selected` picked first
     void AddProfileOptions(Box& box, const std::string& verb, uint64_t selected) const;

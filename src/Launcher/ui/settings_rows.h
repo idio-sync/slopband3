@@ -82,6 +82,9 @@ enum class Control {
     // tests the GoCentral server typed in (gocentral_check.h): whether it
     // answers as RB3's, and its ping
     kGoCentralCheck,
+    // whether the game's sound plays in 5.1 or stereo (speaker_output.h): told,
+    // not set; the PC's speaker setup decides it
+    kSpeakers,
     // stages a save from an Xbox 360 for the next start (save_import.h)
     kImportSave,
     // stages a save an import or restore backed up

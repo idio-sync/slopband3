@@ -21,23 +21,23 @@
 
 ## Reporting a bug
 
-**Report a Bug** asks what happened and which time you played it was. Press **Send the report** and
+**Report a Bug** asks what happened and which session it was. Press **Send report** and
 you get its number. You don't need an account, and nothing is sent until you press it.
 
-- It has what you wrote, band3's log from that time, the crash report if it crashed, and the
-  settings you've changed (which you can leave out).
+- It has what you wrote, band3's log from that session, the crash report if it crashed, and the
+  settings you've changed (which you can exclude).
 - band3 takes out your profile names, Xbox IDs, network and email addresses, passwords and keys,
-  and your account's name in folder paths. What you type is left as it is. **See what's in it**
+  and your account's name in folder paths. What you type is left as it is. **Preview files**
   opens the report as a file, so you can look first.
 - It goes through band3's server to a private GitHub repository that only band3's developer can
   see. Its files are deleted after 90 days. The server keeps your network address in memory for a
   day, to limit reports to 5 a day, and doesn't save it or pass it on.
 - **How to reach you** is optional: a Discord name or an email address, in case there's a question.
 - If band3 left a crash dump, you can add it. It's part of band3's memory, so private details
-  can't be taken out of it. It's left out unless you include it.
+  can't be taken out of it. It's excluded unless you include it.
 - In the launcher it picks the last time you played, not the launcher's own log.
 
-**Use GitHub's public form instead** makes a file and opens the form in your browser: drag the file
+**Use GitHub public form instead** makes a file and opens the form in your browser: drag the file
 into its **Log** box and press **Create**. You need a GitHub account, and anyone can see the report
 and the file. band3 offers this too if sending fails. The file is `band3-report-<time>.zip`, in the
 `logs` folder beside band3, and never has the crash dump or how to reach you. The newest five are
@@ -229,7 +229,8 @@ follows, and turns amber when the game falls more than 5% short of its frame rat
   band3's own, from the counters Task Manager reads; on Linux they're the whole GPU's, and
   only with an AMD GPU. They're read once a second, and only while Detailed shows.
 
-After changing any of these, run the game's calibration again (in its Options).
+After changing any of these, run the game's calibration again (in its Options). If you switch
+between headphones, a TV or a receiver, save a [calibration preset](#calibration-presets) for each.
 
 None of these change how the characters' hair and clothes move: band3 runs their physics at the
 console's 30 steps a second whatever the frame rate, and draws the pose between steps so it
@@ -239,7 +240,8 @@ stays smooth (Advanced > Developer settings > `console_hair_physics`, on by defa
 
 Press **Escape**, hold both stick clicks on a controller for a second, or pick **PC Menu** in a
 player's overshell menu (Start) to open band3's pause menu, a box over the game like Rock Band
-3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Instrument Lab**,
+3's: **Resume**, **Settings**, **Profiles** ([Profiles](#profiles)), **Calibration**
+([Calibration presets](#calibration-presets)), **Instrument Lab**,
 **Rooms** (with [Liveless Rooms](online.md#liveless-rooms-joining-by-code) on; **LAN Play**, the
 [LAN's games](online.md#lan-play-joining-on-the-local-network), with only Play online on), **RhythmVerse**
 or **Song Browser** (with the [web page](integrations.md#web-server) on: opens it in the browser,
@@ -272,6 +274,29 @@ game.
 - **SDK settings** (Advanced) shows a warning, then the SDK's own settings as a page of
   rows (see [The SDK's own settings](#the-sdks-own-settings)).
 
+### Calibration presets
+
+Headphones, a TV and a receiver each need their own calibration, and the game keeps only one.
+**Calibration** in the pause menu saves the one you have under a name, so you can go back to it
+without calibrating again:
+
+1. Run the game's own calibration (in its Options) for what you're playing through.
+2. Open the pause menu, pick **Calibration**, then **Save this calibration**, and name it.
+3. Do the same for each of the others. To switch, pick a preset and **Use**.
+
+- The screen shows the game's audio and video lag now and which preset has the same numbers. If
+  you calibrate again, the preset keeps its old numbers until you pick it and **Update with current
+  calibration**. **Rename** and **Delete** are there too.
+- In the menus a preset applies at once. During a song, paused or not, it applies when the song
+  is over. The game saves it as it saves its own calibration, so it's still there next time.
+- A preset remembers the audio device, the display and whether **Play on CRT TV** was on when you
+  saved it. When exactly one preset matches what's plugged in and you're using another, band3 says
+  so at the top of the screen. It never switches by itself.
+- Over Remote Desktop, band3 can't tell which device or display you're on, so it says nothing. With
+  `pipewire_audio` on (Linux), it goes by the display alone.
+
+They're kept in `calibrations.toml` in the user data folder, with the lags in milliseconds.
+
 ### The SDK's own settings
 
 Advanced > **SDK settings**, in the launcher and in game, asks first (**Show them**
@@ -280,7 +305,7 @@ but those a band3 setting sets for you (the window and video mode sizes, which *
 sets; the draw resolution scales, which **Render scale** sets; `gpu_plugin`, which
 **Renderer** picks; `query_occlusion_fake_sample_count`, which `native_query_sample_count`
 answers for; the keyboard as a controller, in Controllers > **Keyboard keys**), a section per SDK
-category, labelled with its own name, with the key binds (band3's and the
+category, labeled with its own name, with the key binds (band3's and the
 SDK's) in **Keys**. They're for testing and troubleshooting; some can stop band3 starting, or
 break the picture or the sound, and Reset (Y, or R) puts one back. B goes back to Advanced.
 
@@ -304,7 +329,7 @@ break the picture or the sound, and Reset (Y, or R) puts one back. B goes back t
 recording plays, from 0% (silent) to 100% (the recording's own level, the default). Turn Vocals
 down to hear yourself sing, or one instrument down to play it yourself.
 
-- Left and right step a bar by 5%, the mouse drags it, and A types a number. **Reset the mix**
+- Left and right step a bar by 5%, the mouse drags it, and A types a number. **Reset mix**
   puts every part back.
 - In game, the song is paused while you're there, so you hear the change when it resumes.
 - **Vocals** is the singer on the recording, not your mic. **Backing** is whatever isn't one of
@@ -317,6 +342,25 @@ down to hear yourself sing, or one instrument down to play it yourself.
 
 In `band3.toml` they're `mix_drums`, `mix_bass`, `mix_guitar`, `mix_keys`, `mix_vocals` and
 `mix_backing`.
+
+## Surround sound
+
+Rock Band 3 mixes its sound in 5.1: the crowd in the rear speakers, and parts of the song in the
+center one. You hear it in 5.1 when your default sound device is set up with surround speakers,
+and mixed down to stereo otherwise.
+
+On Windows, **Settings > Audio > Speakers** shows which. To get 5.1 over HDMI or from a sound
+card's own outputs, run `mmsys.cpl`, pick the device under Playback, choose **Configure** and
+**5.1 Surround**, then restart band3. An optical cable normally carries stereo only: band3
+doesn't encode Dolby Digital, so 5.1 over one needs a sound card that does (Dolby Digital Live).
+
+On Linux, band3 sends 5.1 to the system's sound server (PipeWire or PulseAudio), which mixes it
+down for stereo devices, so **Speakers** says **Set by your system**. To get 5.1, choose a 5.1
+surround profile for the device in your desktop's sound settings, or under Configuration in
+`pavucontrol`. `pipewire_audio` always plays in stereo.
+
+The game's own **Dolby Digital** switch (System Settings) did nothing on a PC, so band3 takes it
+out of the menu.
 
 ## Fullscreen
 
@@ -452,6 +496,21 @@ band3 had before it had profiles, so its save stays where it was. The song cache
 global options are shared by every profile. Online play goes by the name of the profile player 1
 starts with; switching player 1's profile changes it at the next start.
 
+### Save backups
+
+Each time the game starts, band3 copies every profile's save to `save_backups` in the user data
+folder before the game opens it, and keeps the last 10 copies of each profile (about 4.4 MB
+each). A save that hasn't changed since its last backup isn't copied again, so starting without
+playing pushes nothing out. A save that's damaged isn't copied either, and the older backups stay.
+
+If progress goes missing, use Settings > Game > Profile > **Restore a backup**. The list shows
+when each save was last written, whose it is, and whether it's an automatic backup or one made
+before an import. The one you pick replaces your save the next time the game starts, in the
+profile it came from unless you pick another; the save it replaces is backed up first.
+
+band3 only deletes the automatic copies. Backups made before an import or a restore, and deleted
+profiles, stay until you delete them.
+
 ## Xbox 360 saves
 
 Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 progress over from a
@@ -467,31 +526,51 @@ Settings > Game > Profile > **Import Xbox 360 save** brings your Rock Band 3 pro
 3. The import replaces your save the next time the game starts: press Play on the launcher, or,
    in game, restart band3 when it asks.
 
-The save it replaces is kept in `save_backups` in the user data folder, a folder per import.
-**Restore a backup** puts one back the same way, in the profile it came from unless you pick
-another. Only the profile is imported: the song cache and the game's global options stay this
-PC's.
+The save it replaces is kept with the other [save backups](#save-backups), and **Restore a
+backup** puts it back. Only the profile is imported: the song cache and the game's global options
+stay this PC's.
 
 ## DLC and custom songs
 
 band3 reads DLC and custom songs (Xbox 360 `CON`, `LIVE` and `PIRS` packages, Rock Band and
 Rock Band 2 DLC included) straight from the folders `content_folders` names (Settings > Game;
-`songs` beside the ini by default). Nothing is installed or unpacked: put the files in and
-start band3 again. **Add DLC and songs** (Settings > Game, in the launcher or the pause menu)
-opens the first of the folders, and makes it if it isn't there.
+`songs` beside the ini by default). Nothing is installed.
+
+To add songs, **drag them onto band3's window**, in the launcher or while the game runs
+([below](#dropping-songs-on-band3)). Or put the files in one of the folders yourself and start
+band3 again: **Add DLC and songs** (Settings > Game, in the launcher or the pause menu) opens the
+first of the folders, and makes it if it isn't there.
 
 - Separate folders with `|`. Subfolders count, and relative folders work as above.
-- Changes apply at the next launch, except songs the web page's
+- Changes apply at the next launch, except songs dropped on band3 and those the web page's
   [RhythmVerse](integrations.md#rhythmverse) tab downloads or finds, which the game takes in as
   it runs. A song taken out stays listed until the next launch.
 - A local folder is safer and faster than a network one: songs stream from their package as
   they play, and a library that takes over a minute to read isn't listed that session.
 
+### Dropping songs on band3
+
+Drop song files, folders or `.zip` files on band3's window. It finds the songs in them (Xbox 360
+packages, Clone Hero and YARG songs), copies them to `added` in the first of your song folders
+and says what it added. The game takes them in without a restart, and Clone Hero and YARG songs
+once they're converted. Your own files aren't changed or moved.
+
+- During a song you can drop files too: band3 copies them in the background and tells you when the
+  song is over.
+- Songs you already have are left out, and so is another version of a song you have.
+- A folder with more than 50 songs or 5 GB, or a whole drive, is asked about first: band3 can use
+  the folder in place (starting next launch) or copy the songs.
+- Songs dropped from one of your song folders are taken in where they are.
+- Extract `.rar` and `.7z` files first. PS3 and Wii songs don't work.
+- If nothing happens when you drop files on Windows, band3 may be running as administrator:
+  Windows doesn't let you drop files on such a program. Start it normally.
+
 ### Clone Hero and YARG songs
 
 Songs made for Clone Hero and YARG in the same folders (a folder holding `song.ini` and
 `notes.mid` or `notes.chart`, or a `.sng` file) are converted into packages in the background
-and appear in the Music Library, with Clone Hero and YARG as their source.
+and appear in the Music Library, with Clone Hero and YARG as their source ([Autochart](integrations.md#song-source-icons)
+for songs it charted).
 
 - Each song is converted once, into a package of its own under
   `<user data>\imports\clonehero\songs\`. The songs themselves are never changed. A song changed
@@ -612,42 +691,43 @@ finding videos.
   verified channel titled just "<artist> - <title>" (only when its sound can be matched with the
   song's). The artist's own "official video" goes before one YouTube Music lists on a channel
   that's neither the artist's nor verified. Otherwise the song is marked
-  **No official video**, with its candidates and why each was passed over: **Use this one** or
-  **Search again**. One whose official video couldn't be downloaded is marked **Failed**
-  instead, and tried again by the next search for many songs; with the network down or the disk
-  full, the search pauses at that song.
-- **Choosing:** **Choose a result** lists the likeliest, with each one's length against the
-  song's (Y opens its page). Or **Paste a link** to any video yt-dlp fetches, or **Choose a
-  file**. A video you choose is kept: searches for many songs never replace it.
-- **Many at once:** **Find videos for every song** finds them for the songs without a video, one
-  at a time in the background, after saying how much it will download (about 90 MB a song at
-  1080p). It pauses while a song's drive (an SD card) isn't there. `music_video_ytdlp_args` adds
-  yt-dlp options, such as `--cookies-from-browser firefox` for videos YouTube asks to sign in
-  for. Each song's outcome is kept in `band3_music_videos.json` in the user data folder.
+  **No official video**, with its candidates and why each was passed over: **Choose from results**
+  or **Search again**. One whose official video couldn't be downloaded is marked **Failed**
+  instead, and tried again by the next batch search; with the network down or the disk full, the
+  search pauses at that song.
+- **Choosing:** **Choose from results** lists the top matches with each video's length compared to
+  the song (Y opens it in your browser). Or **Paste URL** for any video yt-dlp supports, or
+  **Choose file**. Manually chosen videos are kept: batch searches never replace them.
+- **Many at once:** **Find missing videos** finds videos for songs without one, one at a time in
+  the background, after showing an estimated download size (about 90 MB per song at 1080p). It
+  pauses if a song's drive (such as an SD card) isn't connected. `music_video_ytdlp_args` adds
+  yt-dlp options, such as `--cookies-from-browser firefox` for videos that require sign-in. Each
+  song's status is kept in `band3_music_videos.json` in the user data folder.
 - **Videos downloaded earlier** are checked against YouTube Music in the background while the
-  launcher is open, and one that isn't the official video is flagged.
-- **A video whose sound isn't the song's** is flagged too. A song whose audio band3 can't read
-  has its video taken without that check, so it's made once the song has played for a minute or
-  more. Videos you chose, and ones with an offset set, aren't flagged.
-- **Flagged videos** have a yellow dot, and **Show** > **Flagged** lists them. Each has **Find the
-  official video** (replaces it once one is found and synced) or **Keep it**.
+  launcher is open, and any that aren't the official video are flagged.
+- **A video whose audio doesn't match the song** is flagged too. If band3 can't read a song's
+  audio ahead of time, it checks once the song has played for at least a minute. Manually chosen
+  videos and ones with a manual offset aren't flagged.
+- **Flagged videos** have a yellow dot, and **Show** > **Flagged** lists them. Each offers **Find
+  official video** (replaces it once found and synced) or **Keep current**.
 
 ### Music Videos screen
 
 Open it from the launcher's menu, or Settings > Music Videos (in game too). Each song shows its
-video's state and resolution, and the panel shows the picked song's thumbnail and offset. LB and
-RB jump by letter, **Sort by** orders by title or artist, X finds a song's video and A opens its
-options (**Play it**, **Sync it again**, **Search for another**, **Choose a result**, **Paste a
-link**, **Choose a file**, **Delete it**).
+video status and resolution, and the right panel shows the selected song's thumbnail and offset.
+LB and RB jump by letter, **Sort by** orders by title or artist, X finds a song's video, and A
+opens its options (**Play video**, **Sync again**, **Search again**, **Choose from results**,
+**Paste URL**, **Choose file**, **Delete video**).
 
-**Show** filters the list: without or with a video, not synced, not sure, under 720p, to review,
-no official video, flagged, failed, and files named for no song (misnamed videos). Two of the
-filters add a row that works on the whole list:
+**Show** filters the list: no video, has video, not synced, not sure, under 720p, to review, no
+official video, flagged, failed, and unmatched files (misnamed videos). Two of the filters add a
+batch action row:
 
-- **Not synced:** **Sync every video not synced** matches each against its song's sound. No video is
-  downloaded again (only a video's sound, if the `.sync` folder's record of it is gone).
-- **Under 720p:** **Find sharper copies** searches again for a taller upload whose sound matches,
-  keeping the old video until the new one's in. Videos you chose are left alone.
+- **Not synced:** **Sync unsynced videos** matches each video's audio against its song. Nothing is
+  re-downloaded (only audio if the `.sync` cache entry is missing).
+- **Under 720p:** **Find sharper copies** searches for higher-resolution uploads whose audio
+  matches, keeping the old video until the replacement is ready. Manually chosen videos are
+  skipped.
 
 ## Visualizers
 

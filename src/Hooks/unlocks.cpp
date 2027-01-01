@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "src/Hooks/blitz.h"
 #include "src/settings.h"
 
 // RB3Enhanced's UnlockClothing and AllowGoldOnAllDifficulties
@@ -126,7 +127,9 @@ extern "C" REX_FUNC(MetaPerformer__SelectRandomVenue)
 extern "C" REX_FUNC(Scoring__ComputeStarThresholds)
 {
     if (!REXCVAR_GET(gold_on_all_difficulties)) {
+        PPCContext after = ctx;
         __imp__Scoring__ComputeStarThresholds(ctx, base);
+        band3::blitz::OnStarScores(after, base, after.r3.u32);
         return;
     }
 
@@ -169,6 +172,7 @@ extern "C" REX_FUNC(Scoring__ComputeStarThresholds)
         band += " " + std::to_string(Load32(base, at));
     }
     REXLOG_DEBUG("Gold on all difficulties: band star scores{}", band);
+    band3::blitz::OnStarScores(ctx, base, scoring);
 }
 
 namespace {

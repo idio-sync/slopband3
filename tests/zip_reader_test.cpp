@@ -4,8 +4,11 @@
 
 #include <doctest/doctest.h>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <string>
 #include <vector>
 #include "src/Net/zip_reader.h"
@@ -239,4 +242,95 @@ TEST_CASE("anything that isn't a whole zip fails without reading past it") {
             CHECK_FALSE(Extract(zip, e));
         }
     }
+}
+
+TEST_CASE("ListAnyFile reads zip64 and keeps what it can't extract") {
+    const auto put64 = [](std::string& out, uint64_t v) {
+        Put32(out, uint32_t(v));
+        Put32(out, uint32_t(v >> 32));
+    };
+    const auto path = std::filesystem::temp_directory_path() / "band3_zip_reader_test_any.zip";
+    const auto write = [&](const std::string& bytes) {
+        std::ofstream(path, std::ios::binary | std::ios::trunc).write(bytes.data(), std::streamsize(bytes.size()));
+    };
+    std::string error;
+
+    write(StoredZip({{"locked", "x", 1}, {"odd", "x", 0, 14}, {"fine", "data"}}));
+    CHECK_FALSE(ListFile(path));
+    auto entries = ListAnyFile(path, 10, &error);
+    REQUIRE(entries);
+    REQUIRE(entries->size() == 3);
+    CHECK(entries->at(0).problem == "an encrypted entry");
+    CHECK_FALSE(entries->at(1).problem.empty());
+    CHECK(entries->at(2).problem.empty());
+    CHECK_FALSE(ListAnyFile(path, 2, &error));
+    CHECK(error == "it has too many files in it");
+
+    // one entry whose sizes and offset are in its zip64 field, then the zip64
+    // end record, its locator, and an end record that says nothing
+    std::string zip = StoredZip({{"big", "data"}});
+    zip.resize(30 + 3 + 4);  // the entry itself
+    const uint64_t central_at = zip.size();
+    Put32(zip, 0x02014b50);
+    for (const uint32_t v : {3u << 8 | 45u, 45u, 0u, 0u}) Put16(zip, v);
+    Put32(zip, 0);
+    Put32(zip, Crc32("data"));
+    Put32(zip, 0xffffffff);
+    Put32(zip, 0xffffffff);
+    for (const uint32_t v : {3u, 28u, 0u, 0u, 0u}) Put16(zip, v);
+    Put32(zip, 0100644u << 16);
+    Put32(zip, 0xffffffff);
+    zip += "big";
+    Put16(zip, 1);
+    Put16(zip, 24);
+    put64(zip, 4);
+    put64(zip, 4);
+    put64(zip, 0);
+    const uint64_t end_at = zip.size();
+    Put32(zip, 0x06064b50);
+    put64(zip, 44);
+    Put16(zip, 45);
+    Put16(zip, 45);
+    Put32(zip, 0);
+    Put32(zip, 0);
+    put64(zip, 1);
+    put64(zip, 1);
+    put64(zip, end_at - central_at);
+    put64(zip, central_at);
+    Put32(zip, 0x07064b50);
+    Put32(zip, 0);
+    put64(zip, end_at);
+    Put32(zip, 1);
+    Put32(zip, 0x06054b50);
+    for (const uint32_t v : {0xffffu, 0xffffu, 0xffffu, 0xffffu}) Put16(zip, v);
+    Put32(zip, 0xffffffff);
+    Put32(zip, 0xffffffff);
+    Put16(zip, 0);
+    write(zip);
+    CHECK_FALSE(ListFile(path));
+    entries = ListAnyFile(path, 10, &error);
+    CAPTURE(error);
+    REQUIRE(entries);
+    REQUIRE(entries->size() == 1);
+    CHECK(entries->front().problem.empty());
+    std::string data;
+    CHECK(ExtractFile(path, entries->front(), [&](std::span<const uint8_t> bytes) {
+              data.append(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+              return true;
+          }).empty());
+    CHECK(data == "data");
+
+    // cut anywhere, or claiming more than there is, it fails without a crash
+    for (size_t size = 0; size < zip.size(); size++) {
+        write(zip.substr(0, size));
+        CHECK_FALSE(ListAnyFile(path, 10));
+    }
+    for (size_t at = size_t(end_at); at + 8 < zip.size(); at++) {
+        std::string broken = zip;
+        broken.replace(at, 8, 8, '\xff');
+        write(broken);
+        ListAnyFile(path, size_t(-1));
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
 }

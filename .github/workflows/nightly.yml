@@ -5,11 +5,17 @@
 # (publish_nightly.py --dispatch <commit> --ref <branch>), which only tests the
 # build; its zips are the run's artifacts.
 #
-# Untested builds (the untested job) go on the same release when they build,
-# called untested there and in their README, and never hold it back: 64-bit
-# ARM Linux, cross-compiled on the x64 runner, every run; Apple Silicon macOS
-# only when a run asks for it (Run workflow > macOS), as macOS runners' minutes
-# count ten times.
+# Untested builds (the untested job) never hold the release back: each adds its
+# zip to it when it finishes, called untested there and in its README. 64-bit
+# ARM Linux, cross-compiled on the x64 runner, 64-bit ARM Windows, on an ARM
+# runner, and Apple Silicon macOS.
+#
+# Android's app (the android job) goes on it the same way, called experimental.
+# rexglue releases no SDK for Android, so the job builds one from source, once
+# per SDK and NDK version (the Actions cache keeps it). Android installs an
+# update only over an app signed with the same key, and uninstalling deletes
+# the player's save, so the key is the repository's ANDROID_KEYSTORE secret
+# (docs/dev/releases.md); without it, each build has a new one, with a warning.
 #
 # It runs at 9 pm New York time: GitHub's schedules are UTC, so there's one
 # for each of EDT and EST, and the one that isn't 9 pm then skips. A scheduled
@@ -23,8 +29,9 @@
 # runners, nearly all of it the generated code; sccache keeps the objects in
 # the Actions cache, so it's only that long when the xex, band3_functions.toml,
 # band3_rb3dx.toml, the SDK or the compiler change. Each platform's band3.map
-# and band3.pdb (Windows), which resolve its crash traces, are kept as the
-# run's artifacts for 90 days, not put on the release.
+# and band3.pdb (Windows), or library with its symbols (Android), which resolve
+# its crash traces, are kept as the run's artifacts for 90 days, not put on the
+# release.
 name: Nightly
 
 on:
@@ -36,10 +43,6 @@ on:
       commit:
         description: Commit to build (empty for the branch's head)
         required: false
-      mac:
-        description: Also build the untested macOS zip (macOS minutes count 10x)
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -51,7 +54,11 @@ concurrency:
 env:
   REXGLUE_SDK_TAG: v0.16.1
   REXGLUE_SDK_VERSION: 0.16.1
-  LLVM_VERSION: 22.1.8  # Windows' clang, the one the SDK's release is built with
+  # Windows' clang: the one profiles/band3.proftext was recorded with
+  # (docs/building.md's The profile), as others name and count some functions
+  # differently and would build those without it
+  LLVM_VERSION: 23.1.2
+  LLVM_ARM_VERSION: 22.1.8  # Windows on ARM's, the one the SDK's release is built with
   # Deluxe's default.xex as of 12ff022 ("Fix an exploitable security issue in the executables")
   XEX_URL: https://raw.githubusercontent.com/hmxmilohax/rock-band-3-deluxe/12ff02206ef64aceee0a6b35cf4a7f93c6ab0755/platform/xbox/default.xex
   XEX_SHA256: 6639ce25745505b598480499ca53b421fdec5604d813f5ee2c8152ecdad2a5ea
@@ -64,7 +71,6 @@ jobs:
     outputs:
       commit: ${{ steps.decide.outputs.commit }}
       build: ${{ steps.decide.outputs.build }}
-      untested: ${{ steps.decide.outputs.untested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,15 +81,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SCHEDULE: ${{ github.event.schedule }}
-          MAC: ${{ inputs.mac }}
         run: |
-          # the untested job's matrix: host_sdk is the SDK whose rexglue runs
-          # codegen when the target's can't run on the runner
-          untested='{"include":[{"os":"ubuntu-24.04","sdk":"linux-arm64","host_sdk":"linux-amd64","preset":"linux-arm64-release"}'
-          if [ "$MAC" = true ]; then
-            untested+=',{"os":"macos-15","sdk":"mac-arm64","host_sdk":"","preset":"mac-arm64-release"}'
-          fi
-          echo "untested=$untested]}" >> "$GITHUB_OUTPUT"
           commit=$(git rev-parse HEAD)
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           build=true
@@ -159,12 +157,12 @@ jobs:
       # clang 20 or later and lld, which the SDK asks for on Linux, and GCC 13's
       # C++ library, the one its release is built with (its CMake config picks
       # it over the runner's newer ones); libvulkan-dev for Vulkan's headers
-      # (src/Render/gpu_view.cpp)
+      # (src/Render/gpu_view.cpp), and llvm-20 for llvm-profdata (cmake/profile.cmake)
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-20 lld-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
+          sudo apt-get install -y ninja-build clang-20 lld-20 llvm-20 g++-13 libstdc++-13-dev libvulkan-dev libxcb1-dev libx11-dev libwayland-dev libasound2-dev libcurl4-openssl-dev pkg-config libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libpipewire-0.3-dev
 
       - name: Install Ninja (Windows)
         if: runner.os == 'Windows'
@@ -174,20 +172,20 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      # the SDK's own Windows toolchain (its setup-toolchain action), ahead of
-      # the runner's clang and anything the MSVC environment put on PATH: the
-      # SDK asks for clang 22 on Windows, as Visual Studio 2026's STL does
+      # ahead of the runner's clang, in a folder of its own, and of anything the
+      # MSVC environment put on PATH: the SDK asks for clang 22 or later on
+      # Windows, as Visual Studio 2026's STL does
       - name: Install LLVM (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $installer = "$env:RUNNER_TEMP\LLVM.exe"
-          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe"
+          $installer = "$env:RUNNER_TEMP\LLVM.msi"
+          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.msi"
           if ($LASTEXITCODE -ne 0) { throw "couldn't download LLVM $env:LLVM_VERSION" }
-          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\Program Files\LLVM" -Wait -PassThru
+          $install = Start-Process -FilePath msiexec.exe -ArgumentList "/i", $installer, "/qn", "/norestart", "INSTALL_ROOT=C:\LLVM" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "the LLVM installer failed with exit code $($install.ExitCode)" }
-          'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          & 'C:\Program Files\LLVM\bin\clang++.exe' --version
+          'C:\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & 'C:\LLVM\bin\clang++.exe' --version
 
       - name: Fetch default.xex
         run: |
@@ -263,9 +261,12 @@ jobs:
           if-no-files-found: ignore
 
   # Zips that compile but nobody has run yet (tools/publish_nightly.py's
-  # UNTESTED). A failure here doesn't fail the run or stop the release.
+  # UNTESTED). A failure here doesn't fail the run or stop the release, which
+  # doesn't wait for these: each puts its own zip on it.
   # linux-arm64 is cross-compiled (cmake/toolchains/aarch64-linux-gnu.cmake)
-  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py).
+  # against an Ubuntu 24.04 arm64 sysroot (tools/arm64_sysroot.py). rexglue has no
+  # win-arm64 release, so that SDK is built here, from the tag's source with
+  # rexglue-win-arm64.patch, and cached.
   untested:
     name: Build untested (${{ matrix.preset }})
     needs: plan
@@ -273,7 +274,23 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.untested) }}
+      matrix:
+        # host_sdk is the SDK whose rexglue runs codegen when the target's
+        # can't run on the runner
+        include:
+          - os: ubuntu-24.04
+            sdk: linux-arm64
+            host_sdk: linux-amd64
+            preset: linux-arm64-release
+          - os: windows-11-arm
+            sdk: win-arm64
+            host_sdk: ""
+            preset: win-arm64-release
+          # Xcode 26's clang, the one the SDK's release is built with
+          - os: macos-26
+            sdk: mac-arm64
+            host_sdk: ""
+            preset: mac-arm64-release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     defaults:
@@ -286,6 +303,7 @@ jobs:
           fetch-depth: 0
 
       - name: Cache ReXGlue SDKs
+        if: matrix.sdk != 'win-arm64'
         id: sdk-cache
         uses: actions/cache@v4
         with:
@@ -295,7 +313,7 @@ jobs:
           key: rexglue-sdks-${{ env.REXGLUE_SDK_VERSION }}-${{ matrix.sdk }}-${{ matrix.host_sdk || 'native' }}
 
       - name: Download ReXGlue SDKs
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        if: matrix.sdk != 'win-arm64' && steps.sdk-cache.outputs.cache-hit != 'true'
         run: |
           fetch() {
             curl -fsSL -o sdk.zip "https://github.com/rexglue/rexglue-sdk/releases/download/${REXGLUE_SDK_TAG}/rexglue-sdk-${REXGLUE_SDK_VERSION}-$1.zip"
@@ -305,6 +323,63 @@ jobs:
           }
           fetch "${{ matrix.sdk }}" .ci-target-sdk
           if [ -n "${{ matrix.host_sdk }}" ]; then fetch "${{ matrix.host_sdk }}" .ci-sdk; fi
+
+      - name: Install Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: command -v ninja || choco install ninja --no-progress -y
+
+      - name: Set up MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: arm64
+
+      # the SDK's own toolchain (its setup-toolchain action), as this job builds the SDK
+      - name: Install LLVM (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\LLVM.exe"
+          curl.exe -fsSL -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_ARM_VERSION/LLVM-$env:LLVM_ARM_VERSION-woa64.exe"
+          if ($LASTEXITCODE -ne 0) { throw "couldn't download LLVM $env:LLVM_ARM_VERSION" }
+          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\Program Files\LLVM" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the LLVM installer failed with exit code $($install.ExitCode)" }
+          'C:\Program Files\LLVM\bin' | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & 'C:\Program Files\LLVM\bin\clang++.exe' --version
+
+      # saved as soon as it's built, not at the job's end, which a failed band3
+      # build would skip
+      - name: Cache ReXGlue SDK (Windows)
+        if: matrix.sdk == 'win-arm64'
+        id: built-sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-target-sdk
+          key: rexglue-sdk-built-${{ env.REXGLUE_SDK_VERSION }}-win-arm64-llvm${{ env.LLVM_ARM_VERSION }}-${{ hashFiles('rexglue-win-arm64.patch') }}
+
+      - name: Build ReXGlue SDK (Windows)
+        if: matrix.sdk == 'win-arm64' && steps.built-sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          git -c core.autocrlf=false -c core.longpaths=true clone --quiet --depth 1 --branch "$REXGLUE_SDK_TAG" \
+              --recurse-submodules --shallow-submodules https://github.com/rexglue/rexglue-sdk.git .sdk-src
+          git -C .sdk-src apply "$(pwd -W)/rexglue-win-arm64.patch"
+          # CMake's idea of the processor, which an emulated x64 shell has as AMD64
+          export PROCESSOR_ARCHITECTURE=ARM64
+          # Release only: the preset builds every configuration
+          cmake -S .sdk-src --preset win-arm64 -DREXGLUE_BUILD_TESTS=OFF \
+                -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_CROSS_CONFIGS=Release \
+                -DCMAKE_DEFAULT_BUILD_TYPE=Release -DCMAKE_DEFAULT_CONFIGS=Release \
+                -DCMAKE_INSTALL_PREFIX="$(pwd -W)/.ci-target-sdk/win-arm64"
+          # -k: go on past errors, so one run shows them all
+          cmake --build .sdk-src/out/build/win-arm64 --target install -- -k 0
+          rm -rf .sdk-src
+
+      - name: Save ReXGlue SDK (Windows)
+        if: matrix.sdk == 'win-arm64' && steps.built-sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-target-sdk
+          key: ${{ steps.built-sdk-cache.outputs.cache-primary-key }}
 
       # Natively, the target's SDK is .rexglue-sdk, as in the build job.
       # Cross-compiling, .rexglue-sdk is the host's (its rexglue runs codegen,
@@ -323,6 +398,10 @@ jobs:
             ln -s "$host" .rexglue-sdk
             mkdir -p out/arm64/sdk
             ln -s "$target" out/arm64/sdk/linux-arm64
+          elif [ "$RUNNER_OS" = Windows ]; then
+            # a junction, as in the build job
+            target=$(cd "$target" && pwd -W)
+            powershell -NoProfile -Command "New-Item -ItemType Junction -Path .rexglue-sdk -Target '$target' | Out-Null"
           else
             ln -s "$target" .rexglue-sdk
           fi
@@ -331,7 +410,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-20 lld-20 pkg-config python3-zstandard
+          sudo apt-get install -y ninja-build clang-20 lld-20 llvm-20 pkg-config python3-zstandard
 
       - name: Cache arm64 sysroot (Linux cross)
         if: runner.os == 'Linux'
@@ -353,7 +432,8 @@ jobs:
         run: |
           mkdir -p assets
           curl -fsSL -o assets/default.xex "$XEX_URL"
-          echo "$XEX_SHA256  assets/default.xex" | shasum -a 256 -c
+          if [ "$RUNNER_OS" = macOS ]; then sum=(shasum -a 256); else sum=(sha256sum); fi
+          echo "$XEX_SHA256  assets/default.xex" | "${sum[@]}" -c
 
       - uses: mozilla-actions/sccache-action@v0.0.9
 
@@ -365,16 +445,23 @@ jobs:
           BAND3_LASTFM_API_KEY: ${{ secrets.BAND3_LASTFM_API_KEY }}
           BAND3_LASTFM_API_SECRET: ${{ secrets.BAND3_LASTFM_API_SECRET }}
         run: |
-          compilers=()
+          args=()
           if [ "$RUNNER_OS" = Linux ]; then
-            compilers=(-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20)
+            args=(-DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20)
           fi
-          cmake --preset=${{ matrix.preset }} -DBAND3_UPDATE_BUILD=${{ matrix.preset }} "${compilers[@]}" \
+          if [ "$RUNNER_OS" = Windows ]; then
+            export PROCESSOR_ARCHITECTURE=ARM64  # as for the SDK
+            # as in the build job
+            libs="-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32 -loldnames"
+            args=("-DCMAKE_CXX_STANDARD_LIBRARIES=$libs" "-DCMAKE_C_STANDARD_LIBRARIES=$libs")
+          fi
+          cmake --preset=${{ matrix.preset }} -DBAND3_UPDATE_BUILD=${{ matrix.preset }} "${args[@]}" \
                 -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
                 -DBAND3_REQUIRE_PIPEWIRE=ON
 
       - name: Build
-        run: ninja -C out/build/${{ matrix.preset }}
+        # -k: go on past errors, so one run shows them all (or 50, if it's a header's)
+        run: ninja -C out/build/${{ matrix.preset }} -k 50
 
       - name: Cache stats
         # always(), but sccache is only there once its setup step has run
@@ -385,7 +472,8 @@ jobs:
         run: |
           git checkout -- band3_manifest.toml
           git status --porcelain --untracked-files=no
-          python3 tools/package.py --build-dir out/build/${{ matrix.preset }} 2>&1 | tee package.log
+          py=python; [ "$RUNNER_OS" = Windows ] || py=python3
+          $py tools/package.py --build-dir out/build/${{ matrix.preset }} 2>&1 | tee package.log
 
       - uses: actions/upload-artifact@v4
         with:
@@ -398,9 +486,160 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: symbols-${{ matrix.preset }}
-          path: out/package/slopband3-*-${{ matrix.preset }}.map
+          path: |
+            out/package/slopband3-*-${{ matrix.preset }}.map
+            out/package/slopband3-*-${{ matrix.preset }}.pdb
           retention-days: 90
           if-no-files-found: ignore
+
+      # After the zip's upload as an artifact, on purpose: when the release isn't
+      # out yet this does nothing, and the publish job, which looks for artifacts
+      # once it is, adds the zip instead
+      - name: Add to the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          py=python; [ "$RUNNER_OS" = Windows ] || py=python3
+          $py tools/publish_nightly.py --add "${{ needs.plan.outputs.commit }}" out/package/slopband3-*-${{ matrix.preset }}.zip
+
+  # Android's app (docs/android.md). As with the untested builds, a failure here
+  # doesn't fail the run or stop the release, which doesn't wait for it.
+  android:
+    name: Build experimental (android-arm64-release)
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      NDK_VERSION: 29.0.14206865
+      PRESET: android-arm64-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+
+      # what the SDK's build of rexglue for this machine needs (its
+      # setup-toolchain action), and the libraries it then runs with; clang and
+      # GCC 13's C++ library as in the build job
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zip clang-20 lld-20 g++-13 libstdc++-13-dev \
+            pkg-config libgtk-3-dev libx11-xcb-dev libxss-dev libxtst-dev libwayland-dev libwayland-bin \
+            wayland-protocols libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev \
+            libpipewire-0.3-dev
+          mkdir -p "$RUNNER_TEMP/llvm"
+          for tool in clang clang++ ld.lld; do
+            ln -s "/usr/bin/$tool-20" "$RUNNER_TEMP/llvm/$tool"
+          done
+          echo "$RUNNER_TEMP/llvm" >> "$GITHUB_PATH"
+          echo "REXGLUE_GCC_INSTALL_DIR=/usr/lib/gcc/$(g++-13 -dumpmachine)/13" >> "$GITHUB_ENV"
+
+      # the runner has the Android SDK in ANDROID_HOME, with an older NDK
+      - name: Install the Android NDK
+        run: |
+          packages=("ndk;$NDK_VERSION" "platforms;android-34" "build-tools;36.0.0")
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # yes ends on a broken pipe, which pipefail would call a failure
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "${packages[@]}" > /dev/null
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Cache ReXGlue SDK
+        id: sdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .rexglue-sdk-android
+          key: rexglue-sdk-android-${{ env.REXGLUE_SDK_TAG }}-ndk${{ env.NDK_VERSION }}
+
+      - name: Build ReXGlue SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          source="$RUNNER_TEMP/rexglue-sdk"
+          git clone --depth 1 --branch "$REXGLUE_SDK_TAG" --recurse-submodules --shallow-submodules \
+            https://github.com/rexglue/rexglue-sdk "$source"
+          cd "$source"
+          cmake --preset android-arm64
+          cmake --build out/build/android-arm64 --config Release --target install:Release
+          mv out/install/android-arm64 "$GITHUB_WORKSPACE/.rexglue-sdk-android"
+          rm -rf "$source"
+
+      # now rather than after the job, so hours of band3 failing don't lose it
+      - name: Save ReXGlue SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .rexglue-sdk-android
+          key: rexglue-sdk-android-${{ env.REXGLUE_SDK_TAG }}-ndk${{ env.NDK_VERSION }}
+
+      - name: Fetch default.xex
+        run: |
+          mkdir -p assets
+          curl -fsSL -o assets/default.xex "$XEX_URL"
+          echo "$XEX_SHA256  assets/default.xex" | sha256sum -c
+
+      - uses: mozilla-actions/sccache-action@v0.0.9
+
+      # where rexglue_add_android_apk looks for a key, before it makes its own
+      - name: Signing key
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            mkdir -p ~/.android
+            (umask 077 && base64 -d <<< "$ANDROID_KEYSTORE" > ~/.android/debug.keystore)
+            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
+          else
+            rm -f ~/.android/debug.keystore
+            echo "::warning::no ANDROID_KEYSTORE secret, so this app can't update one from another nightly (docs/dev/releases.md)"
+          fi
+
+      - name: Codegen
+        run: .rexglue-sdk-android/host/bin/rexglue codegen band3_manifest.toml
+
+      - name: Configure
+        run: |
+          cmake --preset="$PRESET" \
+                -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+
+      - name: Build
+        run: ninja -C "out/build/$PRESET" band3_android
+
+      - name: Cache stats
+        if: always()
+        run: if command -v sccache >/dev/null; then sccache --show-stats; fi
+
+      - name: Package
+        run: |
+          git checkout -- band3_manifest.toml
+          git status --porcelain --untracked-files=no
+          python3 tools/package.py --build-dir "out/build/$PRESET"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-android-arm64-release
+          path: out/package/slopband3-*-android-arm64-release.zip
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Keep the symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-android-arm64-release
+          path: out/package/slopband3-*-android-arm64-release.so
+          retention-days: 90
+          if-no-files-found: error
+
+      # as an untested build does
+      - name: Add to the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/publish_nightly.py --add "${{ needs.plan.outputs.commit }}" out/package/slopband3-*-android-arm64-release.zip
 
   # starts the Linux zip as far as its launcher, on a machine without the build's
   # packages, a screen, a GPU or a sound card (tools/linux_smoke.sh); its
@@ -439,12 +678,12 @@ jobs:
           path: smoke
           retention-days: 7
 
-  # waits for the untested builds, but needs only the build job's; a run on
-  # another branch than main tests the build and publishes nothing
+  # doesn't wait for the untested and Android builds; a run on another branch than main
+  # tests the build and publishes nothing
   publish:
     name: Publish
-    needs: [plan, build, untested]
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -463,3 +702,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/publish_nightly.py --release "${{ needs.plan.outputs.commit }}" dist/*.zip
+
+      # untested and Android zips that finished while the release was being
+      # made, too early to add themselves
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: zip-*-arm64-release
+          path: late
+          merge-multiple: true
+
+      - name: Add late zips
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          zips=(late/*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            python3 tools/publish_nightly.py --add "${{ needs.plan.outputs.commit }}" "${zips[@]}"
+          fi

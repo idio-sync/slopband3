@@ -24,12 +24,14 @@
 #include "src/Game/guest_layout.h"
 #include "src/Game/main_hub_anim.h"
 #include "src/Game/party_mode.h"
+#include "src/Hooks/blitz.h"
 #include "src/Hooks/duplicate_parts.h"
 #include "src/Hooks/harmony_fallback.h"
 #include "src/Hooks/head_to_head.h"
 #include "src/Hooks/head_to_head_gauge.h"
 #include "src/Hooks/head_to_head_tug.h"
 #include "src/Hooks/song_pause.h"
+#include "src/Hooks/two_lanes.h"
 #include "src/Party/party_band.h"
 #include "src/Test/game_state.h"
 #include "src/settings.h"
@@ -1076,6 +1078,7 @@ void band3::head_to_head::RunFrame(PPCContext& ctx, uint8_t* base) {
 extern "C" void __imp__Game__Restart(PPCContext& ctx, uint8_t* base);
 extern "C" REX_FUNC(Game__Restart) {
     __imp__Game__Restart(ctx, base);
+    band3::blitz::OnRestart();
     if (!band3::head_to_head::Active()) return;
     REXLOG_INFO("Head to Head: the song (re)starts, its turns from the first");
     g_song_over = false;
@@ -1087,9 +1090,10 @@ extern "C" REX_FUNC(Game__Restart) {
 // MetaPerformer::IsNoFailActive: the band's No Fail (in a mode that allows
 // it), which keeps a player who'd fail playing (Player::CheckCrowdFailure)
 // and the band from losing (BandPerformer::SetCrowdMeter). Always in head to
-// head, and when the party queue's host has it on.
+// head, in Blitz, and when the party queue's host has it on.
 extern "C" REX_FUNC(MetaPerformer__IsNoFailActive) {
-    if (band3::head_to_head::Active() || band3::party_queue::NoFail()) {
+    if (band3::head_to_head::Active() || band3::blitz::Playing(base) ||
+        band3::party_queue::NoFail()) {
         ctx.r3.u64 = 1;
         return;
     }
@@ -2166,12 +2170,16 @@ extern "C" REX_FUNC(SongParser__OnMidiMessageGemOn) {
 // built on what's left; there are no unison phrases. Not a hook before
 // SetupPhrases keeping the original: SetupPracticeSections appends to the
 // sections it has (its vector isn't cleared), so it can't run twice.
+// Two-lane charts (two_lanes.cpp) are made before any of it, in every mode.
 extern "C" REX_FUNC(SongDB__PostLoad) {
+    band3::two_lanes::OnSongLoaded(ctx, base, REX_LOAD_U32(ctx.r3.u32 + kSongDBSongData));
+    const uint32_t song_db = ctx.r3.u32;
     if (band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) {
+        PPCContext after = ctx;
         __imp__SongDB__PostLoad(ctx, base);
+        band3::blitz::OnSongReady(after, base, song_db);
         return;
     }
-    const uint32_t song_db = ctx.r3.u32;
     PPCContext call = CallContext(ctx);
     call.r3.u64 = song_db;
     call.r4.u64 = ctx.r4.u32;
@@ -2199,6 +2207,10 @@ extern "C" REX_FUNC(SongDB__NextPhraseIndexAfter) {
     const int32_t track = ctx.r4.s32;
     __imp__SongDB__NextPhraseIndexAfter(ctx, base);
     const int32_t index = ctx.r3.s32;
+    if (index >= 0 && band3::blitz::PhrasePastNotes(base, song_db, track, index)) {
+        ctx.r3.s64 = -1;
+        return;
+    }
     if (index < 0 || band3::head_to_head::Mode() != band3::head_to_head::Kind::kTug) return;
     int32_t last = INT_MAX;
     {

@@ -26,8 +26,9 @@ set(BAND3_FFMPEG_ROOT "" CACHE PATH
     "An FFmpeg shared build (include/, and bin/ or lib/) to use instead of deps/' zip")
 
 # tools/build_ffmpeg.sh's or tools/build_ffmpeg_linux.sh's zip, beside this file's folder
-# (both x86-64: other processors, such as 64-bit ARM, take the system's FFmpeg)
-if(WIN32)
+# (both x86-64: other processors, such as 64-bit ARM, take the system's FFmpeg,
+# or on Windows Media Foundation)
+if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     set(BAND3_FFMPEG_ZIP "${CMAKE_CURRENT_LIST_DIR}/../deps/ffmpeg-8.1.3-band3-win64.zip")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     set(BAND3_FFMPEG_ZIP "${CMAKE_CURRENT_LIST_DIR}/../deps/ffmpeg-8.1.3-band3-linux-amd64.zip")
@@ -44,7 +45,10 @@ function(band3_ffmpeg_own_root out)
         return()
     endif()
     if(NOT EXISTS "${BAND3_FFMPEG_ZIP}")
-        if(WIN32)
+        if(WIN32 AND NOT BAND3_FFMPEG_ZIP)
+            message(STATUS "band3: no FFmpeg for ${CMAKE_SYSTEM_PROCESSOR} Windows in deps/, so "
+                           "music videos decode through Media Foundation only")
+        elseif(WIN32)
             message(WARNING "No ${BAND3_FFMPEG_ZIP}, so music videos decode through Media "
                             "Foundation only (tools/build_ffmpeg.sh makes it)")
         endif()
@@ -83,7 +87,8 @@ function(band3_setup_ffmpeg target)
         message(WARNING "${root} has no include/libavformat/avformat.h, so it's not used")
         set(root "")
     endif()
-    if(NOT root AND WIN32)
+    # the system's headers below are the build machine's, not Android's
+    if(NOT root AND (WIN32 OR ANDROID))
         return()
     endif()
     if(root)

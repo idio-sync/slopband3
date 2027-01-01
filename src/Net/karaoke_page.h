@@ -510,14 +510,13 @@ body {
 <div id="conn" hidden></div>
 <button id="gear" aria-label="Settings" aria-expanded="false">&#9881;</button>
 <div id="panel" hidden>
-  <div class="row"><span data-label="TIMING: IF THE WORDS COME EARLY, PRESS LATER"></span>
+  <div class="row"><span data-label="SYNC OFFSET (IF LYRICS ARE EARLY, PRESS LATER)"></span>
     <button data-act="earlier" data-label="EARLIER"></button><b id="offset">0 ms</b>
     <button data-act="later" data-label="LATER"></button><button data-act="reset" data-label="RESET"></button></div>
   <div class="row"><span data-label="TEXT SIZE"></span>
     <button data-act="smaller" data-label="A-"></button><button data-act="bigger" data-label="A+"></button></div>
   <div class="row"><button data-act="full" data-label="FULL SCREEN"></button></div>
-  <p class="note">Turn off sleep on this device: a page served over plain http can't keep
-  the screen awake.</p>
+  <p class="note">Keep your screen awake manually — browsers don't allow wake lock over plain HTTP.</p>
 </div>
 <script src="/karaoke/model.js"></script>
 <script>
@@ -578,7 +577,7 @@ body {
     // reconnecting by itself would only take another's
     es.addEventListener('evicted', function () {
       es.close();
-      $('conn').textContent = 'Another screen took this one’s place. Tap to follow the game again.';
+      $('conn').textContent = 'Disconnected because another screen connected. Tap to reconnect.';
       $('conn').hidden = false;
       $('conn').onclick = function () { $('conn').onclick = null; $('conn').hidden = true; connect(); };
     });
@@ -586,7 +585,7 @@ body {
       if (es.readyState === EventSource.CLOSED) {
         // not a stream: a band3 from before live pages
         es.close();
-        $('conn').textContent = "Can't follow the game: this band3 has no live pages; update it";
+        $('conn').textContent = "Can't connect: this version of band3 doesn't support live karaoke. Please update.";
         $('conn').hidden = false;
         setTimeout(connect, 5000);
       } else if (!$('conn').onclick) {

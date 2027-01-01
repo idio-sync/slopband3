@@ -16,13 +16,6 @@ std::string Megabytes(uint64_t bytes) {
     return buf;
 }
 
-// 2026-11-12_143005 as 2026-11-12 14:30:05 (a -2 after it stays)
-std::string When(const std::string& stamp) {
-    if (stamp.size() < 17 || stamp[10] != '_') return stamp;
-    return stamp.substr(0, 10) + " " + stamp.substr(11, 2) + ":" + stamp.substr(13, 2) + ":" +
-           stamp.substr(15, 2) + stamp.substr(17);
-}
-
 }  // namespace
 
 void SaveImportFlow::Refresh() {
@@ -40,9 +33,9 @@ void SaveImportFlow::Reload() {
 }
 
 std::string SaveImportFlow::ImportValue() const {
-    if (pending_ && !problem_.empty()) return "Didn't apply";
-    if (pending_) return "At the next start";
-    return "Pick a file";
+    if (pending_ && !problem_.empty()) return "Failed to apply";
+    if (pending_) return "Pending restart";
+    return "Choose file";
 }
 
 std::string SaveImportFlow::RestoreValue() const {
@@ -53,6 +46,14 @@ std::vector<profiles::Profile> SaveImportFlow::Profiles() const {
     std::vector<profiles::Profile> out = host_.profiles ? host_.profiles().profiles : std::vector<profiles::Profile>();
     if (out.empty()) out.push_back(profiles::Profile{profiles::kSdkXuid, "your profile"});
     return out;
+}
+
+std::string SaveImportFlow::ProfileName(const si::Backup& backup) const {
+    if (!backup.xuid) return "";
+    const profiles::Store store = host_.profiles ? host_.profiles() : profiles::Store();
+    const profiles::Profile* p = profiles::Find(store, backup.xuid);
+    if (!p) return store.profiles.empty() ? "" : "a deleted profile";
+    return store.profiles.size() > 1 ? p->name : "";
 }
 
 void SaveImportFlow::AddProfileOptions(Box& box, const std::string& verb, uint64_t selected) const {
@@ -88,8 +89,10 @@ std::string SaveImportFlow::ImportAbout() const {
 }
 
 std::string SaveImportFlow::RestoreAbout() const {
-    return "Previous saves backed up to " + rex::string::PathToUTF8(folder_ / "save_backups") +
-           ". Pick one to restore on next start; your current save is backed up first.";
+    return "Saves are backed up automatically on startup (keeping the last " +
+           std::to_string(si::kAutomaticKept) + " per profile) and before each import in " +
+           rex::string::PathToUTF8(folder_ / "save_backups") +
+           ". Restoring applies on next start; your current save is backed up first.";
 }
 
 void SaveImportFlow::Import() {
@@ -100,13 +103,13 @@ void SaveImportFlow::Import() {
     }
     Box box;
     if (problem_.empty()) {
-        box.title = "An import is waiting";
-        box.lines = {pending_->source + " replaces your save at the next start."};
+        box.title = "Import pending";
+        box.lines = {pending_->source + " will replace your save on next start."};
     } else {
-        box.title = "The import didn't apply";
-        box.lines = {problem_, "It's still waiting: band3 tries again at the next start."};
+        box.title = "Import failed";
+        box.lines = {problem_, "Still pending; band3 will try again on next start."};
     }
-    box.options = {"Pick another file", "Cancel the import", "Back"};
+    box.options = {"Choose another file", "Cancel import", "Back"};
     box.cancel = 2;
     box.chosen = [this](int choice) {
         if (choice == 0 && host_.pick_file) host_.pick_file();
@@ -114,7 +117,7 @@ void SaveImportFlow::Import() {
             si::CancelPending(folder_);
             REXLOG_INFO("Save import: cancelled");
             Reload();
-            if (host_.note) host_.note("Import cancelled: your save stays as it is", true);
+            if (host_.note) host_.note("Import canceled: your save stays as it is", true);
         }
     };
     if (host_.show_box) host_.show_box(std::move(box));
@@ -139,16 +142,16 @@ void SaveImportFlow::Picked(const std::filesystem::path& file) {
 void SaveImportFlow::Confirm(const si::Inspection& inspection, const std::filesystem::path& file) {
     const std::string name = rex::string::PathToUTF8(file.filename());
     const std::string what = inspection.package
-                                 ? "A Rock Band 3 save from the package " + name + ", " +
-                                       Megabytes(inspection.save.size()) + "."
-                                 : "A Rock Band 3 save.dat, " + Megabytes(inspection.save.size()) + ".";
+                                 ? "Rock Band 3 save from package " + name + " (" +
+                                       Megabytes(inspection.save.size()) + ")."
+                                 : "Rock Band 3 save.dat (" + Megabytes(inspection.save.size()) + ").";
     const std::string source = inspection.package ? name + " (360 package)" : name;
     // the box's choice runs later, and a std::function copies what it holds
     auto save = std::make_shared<std::vector<uint8_t>>(inspection.save);
     Box box{.title = "Import Xbox 360 save",
-            .lines = {what, "It replaces a save the next time the game starts. The save it replaces "
-                            "is backed up first."}};
-    if (pending_) box.lines.push_back("It takes the place of the import already waiting.");
+            .lines = {what, "Replaces the selected save on next start (your current save is backed "
+                            "up first)."}};
+    if (pending_) box.lines.push_back("This replaces the pending import.");
     AddProfileOptions(box, "Import", profiles::kSdkXuid);
     const std::vector<profiles::Profile> list = Profiles();
     box.chosen = [this, save, source, list](int choice) {
@@ -164,8 +167,9 @@ void SaveImportFlow::Restore() {
     if (backups_.empty()) return;
     Box box{.title = "Restore a backup"};
     for (const si::Backup& b : backups_) {
-        box.options.push_back(When(b.stamp));
-        box.details.push_back(Megabytes(b.size) + (b.note.empty() ? std::string() : ", " + b.note));
+        si::BackupText text = si::Describe(b, ProfileName(b));
+        box.options.push_back(std::move(text.label));
+        box.details.push_back(text.detail + ", " + Megabytes(b.size));
     }
     box.options.push_back("Back");
     box.details.push_back("");
@@ -178,11 +182,12 @@ void SaveImportFlow::Restore() {
 }
 
 void SaveImportFlow::ConfirmRestore(const si::Backup& backup) {
+    const si::BackupText text = si::Describe(backup, ProfileName(backup));
     Box box{.title = "Restore this save?",
-            .lines = {"The save from " + When(backup.stamp) +
-                      " replaces a save the next time the game starts. The save it replaces is "
-                      "backed up first."}};
-    if (pending_) box.lines.push_back("It takes the place of the import waiting.");
+            .lines = {text.label + ". " + text.detail + ".",
+                      "Replaces the selected save on next start (your current save is backed up "
+                      "first)."}};
+    if (pending_) box.lines.push_back("This replaces the pending import.");
     AddProfileOptions(box, "Restore", backup.xuid ? backup.xuid : profiles::kSdkXuid);
     const std::vector<profiles::Profile> list = Profiles();
     box.chosen = [this, backup, list](int choice) {
@@ -198,7 +203,7 @@ void SaveImportFlow::StageAndTell(std::string error, const std::string& what) {
     if (!error.empty()) {
         REXLOG_WARN("Save import: couldn't stage {}: {}", what, error);
         if (host_.show_box) {
-            host_.show_box(Box{.title = "Couldn't import it", .lines = {error}, .options = {"OK"}, .cancel = 0});
+            host_.show_box(Box{.title = "Couldn't stage save", .lines = {error}, .options = {"OK"}, .cancel = 0});
         }
         return;
     }
@@ -206,15 +211,15 @@ void SaveImportFlow::StageAndTell(std::string error, const std::string& what) {
     if (!host_.show_box) return;
     if (!host_.restart) {
         host_.show_box(Box{.title = "Ready",
-                           .lines = {"It's put in place of your save when you press Play."},
+                           .lines = {"Your save will be replaced when you press Play."},
                            .options = {"OK"},
                            .cancel = 0});
         return;
     }
-    host_.show_box(Box{.title = "Restart to load it",
-                       .lines = {"Rock Band 3 has your current save loaded, so this applies when band3 "
-                                 "starts again."},
-                       .options = {"Restart band3 now", "Later, at the next start"},
+    host_.show_box(Box{.title = "Restart required",
+                       .lines = {"Rock Band 3 already has your current save loaded. Restart band3 "
+                                 "to apply this save."},
+                       .options = {"Restart band3 now", "Later"},
                        .cancel = 1,
                        .chosen =
                            [this](int choice) {

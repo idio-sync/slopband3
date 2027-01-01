@@ -1,6 +1,7 @@
 #include "config.h"
 #include "settings.h"
 #include "paths.h"
+#include "src/app_folder.h"
 #include "ThirdParty/inih/INIReader.h"
 #include "src/sdk_compat/filesystem.h"
 #include <rex/logging/logger.h>
@@ -149,7 +150,7 @@ const std::filesystem::path& LegacyIniPath() {
     static const std::filesystem::path path = [] {
         std::error_code ec;
         auto found = paths::FindFile(
-            {std::filesystem::current_path(ec), rex::platform::GetExecutableFolder()},
+            {std::filesystem::current_path(ec), band3::AppFolder()},
             kLegacyIniPath);
         return found.empty() ? std::filesystem::path(kLegacyIniPath) : found;
     }();
@@ -157,7 +158,7 @@ const std::filesystem::path& LegacyIniPath() {
 }
 
 std::filesystem::path IniAnchor() {
-    return paths::Anchor(LegacyIniPath(), rex::platform::GetExecutableFolder());
+    return paths::Anchor(LegacyIniPath(), band3::AppFolder());
 }
 
 std::string ReadIniString(const char* key) {
@@ -169,7 +170,20 @@ std::string ReadIniGameDataRoot() {
     // [game] is where band3_config.ini documents it; [paths] kept for older inis
     std::string root = Unquote(
         reader.Get("game", "game_data_root", reader.Get("paths", "game_data_root", "")));
-    return root.empty() ? "assets" : root;
+    if (!root.empty()) return root;
+#ifdef __ANDROID__
+    // or a disc image beside where the folder would be: one file is easier to
+    // copy to a phone than the disc's folders
+    std::error_code ec;
+    if (!std::filesystem::exists(band3::AppFolder() / "assets", ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(band3::AppFolder(), ec)) {
+            std::string extension = entry.path().extension().string();
+            for (char& c : extension) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (extension == ".iso") return rex::string::PathToUTF8(entry.path());
+        }
+    }
+#endif
+    return "assets";
 }
 
 std::span<const LegacyIniKey> LegacyIniKeys() {

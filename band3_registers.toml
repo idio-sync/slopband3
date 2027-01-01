@@ -1,0 +1,77 @@
+# Functions that read registers their caller set
+#
+# non_volatile_as_local gives every function its own copy of r14 to r31, f14 to
+# f31 and the high vector registers. The functions here are entered with values
+# in those registers that their caller put there, so they share them instead.
+# Codegen warns ("reads r30 before it writes them") about most that are missing,
+# not all: see the ones further down.
+#
+# A hook can't read its caller's registers from ctx either, only the arguments
+# (r3 to r10, f1 to f13), unless the function it replaces is listed here.
+#
+# Included after the other tables: these rows replace theirs at the same
+# address, so a function named there has its name here too.
+
+[functions]
+0x8251633C = { share_registers = true }
+0x8282A61C = { share_registers = true }
+0x8282A740 = { share_registers = true }
+0x8282CB9C = { share_registers = true }
+0x8282CF44 = { share_registers = true }
+0x8282D264 = { share_registers = true }
+0x8282D424 = { share_registers = true }
+0x8282DE6C = { share_registers = true }
+0x8282E0B8 = { share_registers = true }
+0x8282E85C = { share_registers = true }
+0x8282E994 = { share_registers = true }
+0x8282F1B4 = { share_registers = true }
+0x828351FC = { share_registers = true }
+0x82835B80 = { share_registers = true }
+0x82837150 = { share_registers = true }
+0x82837630 = { share_registers = true }
+0x828378D4 = { share_registers = true }
+0x82837F3C = { share_registers = true }
+0x828383E8 = { share_registers = true }
+0x82838EA8 = { share_registers = true }
+0x8283A890 = { share_registers = true }
+0x8282E308 = { name = "rex_sub_8282E308", size = 0x38, share_registers = true }
+0x8296E720 = { name = "D3DXShader__Compiler__RemoveUselessPredicateStackOp", size = 0x3C0, share_registers = true }
+
+# Codegen doesn't warn about these: cleanup code that finds its caller's frame in
+# r12 (and more registers), and the stack check, given the frame's size in r12
+0x8282F3F0 = { share_registers = true }
+0x828350D4 = { share_registers = true }
+0x82BBDD84 = { share_registers = true }
+0x82C27CE0 = { share_registers = true }
+0x8282C784 = { name = "RtlCheckStack12", size = 0x24, share_registers = true }
+
+# Not one that reads its caller's registers itself: src/Hooks/custom_characters.cpp
+# finds the character in r30 of its caller, BandCharacter::SetDeformation
+0x823999E0 = { name = "CharIKScale__CaptureAfter", size = 0x20, share_registers = true }
+
+# The functions around them, named again without their size, as it runs on over the
+# code above and rows may not overlap.
+0x8282A560 = { name = "eh_vector_destructor_iterator" }
+0x8282A690 = { name = "eh_vector_constructor_iterator" }
+0x8282CAD8 = { name = "rb3_fclose" }
+0x8282CE70 = { name = "rex_sub_8282CE70" }
+0x8282D1C0 = { name = "rex_sub_8282D1C0" }
+0x8282D370 = { name = "rex_sub_8282D370" }
+0x8282DD28 = { name = "rb3_lseek" }
+0x8282DF90 = { name = "rb3_close" }
+0x8282E718 = { name = "rb3_write" }
+0x8282E8E0 = { name = "rex_sub_8282E8E0" }
+0x8282F030 = { name = "doexit" }
+0x82835140 = { name = "rex_sub_82835140" }
+0x82835A10 = { name = "rb3_read" }
+0x82837088 = { name = "vwprintf_helper" }
+0x82837568 = { name = "lock_fhandle" }
+0x82837698 = { name = "alloc_osfhnd" }
+0x82837E40 = { name = "sopen_helper" }
+0x828382D8 = { name = "mtinitlocknum" }
+0x82838C00 = { name = "rb3_raise" }
+0x8283A758 = { name = "rb3_commit" }
+0x8282F260 = { name = "_fprintf" }
+0x82834F60 = { name = "flsall" }
+0x82BBDC58 = { name = "rb3_rmtmp" }
+0x82C27AE8 = { name = "XMicRequestData" }

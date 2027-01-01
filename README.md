@@ -20,7 +20,10 @@ maintainers who made this possible.
 
 1. Download the latest nightly from [Releases](https://github.com/idio-sync/slopband3/releases/latest)
    and unzip it. On Windows, install the
-   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+   [Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe). The
+   Apple Silicon macOS (`mac-arm64`) and 64-bit ARM Linux and Windows (`linux-arm64`,
+   `win-arm64`) zips are experimental: nobody has run them yet, so expect problems. On a Mac, see
+   the zip's `README.txt` first.
 2. Bring your own copy of Rock Band 3 for Xbox 360: an `.iso` or a Games on Demand copy, played as
    it is with nothing to extract. No game files are included.
 3. Start band3. The launcher opens on first run and sets the game up: pick your copy, then the
@@ -29,90 +32,107 @@ maintainers who made this possible.
    download yourself. [Setting up the game](docs/settings.md#setting-up-the-game) has the details,
    including how to use a folder you've already extracted.
 
-Requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If it doesn't
-start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it yourself,
-see [Building](docs/building.md).
+The nightlies also have an experimental [Android app](docs/android.md), played by tapping the notes.
+
+On x86-64, requires an AVX2 CPU (Intel Core 4th gen / 2013 or newer, AMD Ryzen, or 2015+ AMD). If
+it doesn't start, see [If band3 doesn't start](docs/settings.md#if-band3-doesnt-start). To build it
+yourself, see [Building](docs/building.md).
 
 ## Features
 
-**Playing**
-- Up to four local players, each with their own profile, band, career, and save like on console
-- Two players on the same part in Quickplay (two guitarists, two drummers, etc.)
-- [Head to Head](docs/instruments.md#head-to-head-experimental) (experimental): Rock Band 1's Score
-  Duel and Tug of War for two players on the same part
-- Picking Harmony on a song without harmonies drops you into lead vocals instead of blocking the
-  part, and keeps Harmony selected for the next song that has them
-- Adjustable hit window timing (can stop the game from shrinking windows on fast notes)
-- Party mode: hide Career, Options, Quit, and other menu items while guests play
-- 32,000 song limit; reads DLC and custom songs (`CON`/`LIVE`/`PIRS`) straight from folders with
-  nothing to install
-- Clone Hero and YARG songs (`song.ini` folders and `.sng` files) in the same folders, converted in
-  the background ([details](docs/settings.md#clone-hero-and-yarg-songs))
-- Open and tap notes from Clone Hero, YARG, and Guitar Hero charts on guitar and bass
-  ([experimental](docs/settings.md#open-and-tap-notes-experimental), in Settings > Gameplay)
-- Rock Band 3 Deluxe support and built-in RB3Enhanced features
-- Mouse and keyboard in menus: point and click, and type on the song list to search
-- Forced venue, song speed, and highway speed
-- Music videos as the venue background, found, downloaded, and synced automatically
+**Gameplay & Modes**
+- **Local multiplayer**: up to four players, each with their own profile, band, career, and save
+  like on console, plus two players on the same part in Quickplay (two guitarists, two drummers,
+  etc.)
+- **[Head to Head](docs/instruments.md#head-to-head-experimental) (experimental)**: Rock Band 1's
+  Score Duel and Tug of War for two players on the same part
+- **[Blitz](docs/instruments.md#blitz-experimental) (experimental)**: Rock Band Blitz-style solo
+  mode on a gamepad or keyboard; play the whole band on two lanes, switch between drums, bass,
+  guitar, and keys with LB/RB, and build each part's multiplier across checkpoints
+- **Party mode**: hide Career, Options, Quit, and other menu items while guests play
+- **Gameplay tweaks**: adjustable hit window timing (can stop windows from shrinking on fast notes),
+  forced venue, song and highway speed, Harmony fallback to lead vocals on songs without harmonies,
+  and experimental [open and tap notes](docs/settings.md#open-and-tap-notes-experimental) on guitar
+  and bass
+- **Song mix**: per-part volume sliders (drums, bass, guitar, keys, vocals, and backing) in the
+  launcher or mid-song ([details](docs/settings.md#song-mix))
+- **Calibration presets**: save named audio and video lag presets per display and audio output (TV,
+  headphones, receiver, CRT) and get notified when your current setup matches one
+  ([details](docs/settings.md#calibration-presets))
+
+**Songs, Backgrounds & Mods**
+- **32,000 song limit**: reads Xbox 360 DLC and custom songs (`CON`/`LIVE`/`PIRS`) straight from
+  folders with nothing to install
+- **Drag-and-drop & Clone Hero / YARG**: drop files, folders, or `.zip` archives onto band3's window
+  even while running ([details](docs/settings.md#dropping-songs-on-band3)), and drop in Clone Hero
+  and YARG songs (`song.ini` folders and `.sng` files) for automatic background conversion
+  ([details](docs/settings.md#clone-hero-and-yarg-songs))
+- **Rock Band 3 Deluxe & RB3Enhanced**: full Deluxe support plus built-in RB3E network events, web
+  API, script functions, and modifiers
+- **Music videos**: found, downloaded, and synced automatically as venue backgrounds, including
+  auto-install for Beatles and Green Day Rock Band song venues
   ([details](docs/settings.md#music-videos))
-- Music visualizers as the venue background (including MilkDrop presets), reacting to the chart,
+- **Visualizers**: reactive venue backgrounds (including MilkDrop presets) driven by the chart,
   instruments, album art, and lighting ([details](docs/settings.md#visualizers))
 
 <img src="docs/images/music-video.jpg" alt="No One Knows played with Queens of the Stone Age's music video behind the highway, in place of the venue" width="400"> <img src="docs/images/music-video-band.jpg" alt="Herald of Darkness by Old Gods of Asgard: guitar, drums and keys highways and the vocals over the song's music video" width="400">
 
-**Instruments** ([details](docs/instruments.md))
-- Xbox 360 instruments and gamepads
-- Gamepads and keyboard as guitars, with remappable frets/strum or auto-strum
-  ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard))
-- PS3, Wii, PS4, and PS5 guitars, drums, keyboards, and Pro Guitars with their USB dongles
-- Xbox One instruments (Windows)
-- Controllers natively detected as Rock Band or Guitar Hero instruments
-- Electronic drum kits and MIDI keyboards as Pro Drums and Keys
-- USB microphones, including harmonies
-- **Instrument Lab** (F6): a virtual instrument and live view of what the game reads from each
+**Instruments & Controls** ([details](docs/instruments.md))
+- **Console & PC instruments**: Xbox 360 and PC/XInput instruments and gamepads (including CRKD
+  guitars in PC mode and Santroller adapters), Xbox One instruments on Windows, and PS3, Wii, PS4,
+  PS5, and Guitar Hero World Tour PC guitars, drums, keyboards, and Pro Guitars (including PDP
+  Riffmaster and CRKD) via their USB dongles, with native Rock Band and Guitar Hero detection
+- **MIDI instruments**: electronic drum kits and MIDI keyboards as Pro Drums and Keys
+- **Microphones**: USB microphones (including harmonies), with optional low-latency direct
+  monitoring (~30 ms instead of ~80 ms)
+- **Gamepads & keyboard**: play guitar or bass with remappable frets/strum or auto-strum
+  ([details](docs/instruments.md#playing-guitar-on-a-gamepad-or-the-keyboard)), or use
+  [Two lanes](docs/instruments.md#two-lanes-experimental) (experimental) with no strumming
+- **Menus & touch**: mouse and keyboard in menus (point, click, and type on the song list to
+  search), plus experimental [touch controls](docs/android.md) to tap notes directly on the highway
+  (made for the Android version, untested on a phone yet)
+- **Instrument Lab (F6)**: a virtual instrument and live view of what the game reads from each
   controller
 
-**Playing online** ([details](docs/online.md))
-- Join friends by room code using an independently hosted Rooms server (or host your own)
-- Leaderboards and Battles on an independently hosted
+**Online & LAN Play** ([details](docs/online.md))
+- **Rooms, Discord & direct IP**: join friends by room code on an independently hosted Rooms server
+  (or host your own), via Discord's **Ask to Join**, or direct by IP/address with no server at all
+- **GoCentral**: leaderboards and Battles on an independently hosted
   [GoCentral](https://github.com/ihatecompvir/GoCentral) server
-- Join friends through Discord's **Ask to Join** (no hosted server needed)
-- Direct join by IP/address, with no server at all
 - **LAN Play**: PCs in the same room find each other without a code or server, and the host's
   speakers play audio for everyone with synced game clocks so timing stays tight (online play
   doesn't do this)
 
 <img src="docs/images/discord-join-request.png" alt="A friend's request over the main menu, in the pause menu's style: JOIN REQUEST, Stagehand wants to join your band, with ACCEPT and DECLINE" width="400"> <img src="docs/images/rooms-menu.png" alt="The Rooms menu: YOUR CODE HOST0001 in large type, then JOIN A FRIEND and CLOSE" width="400">
 
-**Integrations** ([details](docs/integrations.md))
-- RB3Enhanced-compatible network events, web API, script functions, and modifiers so Deluxe's RB3E
-  features work
-- Stage Kit lights over USB, or wireless Pico W kits on the game's built-in Wi-Fi hotspot
-- Web page for your phone: browse the library, queue the next song, check score history, and
-  download customs from [RhythmVerse](https://rhythmverse.co) without restarting
-- Song requests from a Discord server
-- A [party queue](docs/integrations.md#party-queue): guests scan a QR code to ask for songs and
-  sign up for instruments, and you host from your phone, with the instruments locked out of the
-  menus
-- Karaoke web page you can pull up on a second screen or tablet
-- Discord Rich Presence, Last.fm and ListenBrainz scrobbling, and Home Assistant integration
+**Web, Lights & Integrations** ([details](docs/integrations.md))
+- **Companion web page**: browse the library from your phone, queue the next song, check score
+  history, and download customs from [RhythmVerse](https://rhythmverse.co) without restarting
+- **[Party queue](docs/integrations.md#party-queue)**: guests scan a QR code to ask for songs and sign
+  up for instruments, on your Wi-Fi or over the internet, and you host from your phone
+- **Karaoke web page**: pull up synced lyrics on a second screen or tablet
+- **Stage Kit lights**: USB Stage Kits, or wireless Pico W kits on the game's built-in Wi-Fi hotspot
+- **Discord, scrobbling & smart home**: Discord Rich Presence, song requests from a Discord server,
+  Last.fm and ListenBrainz scrobbling, and Home Assistant integration
 
 <img src="docs/images/web-song-browser.png" alt="band3's web song browser: the library with album art and part difficulties, and the song now playing" width="400"> <img src="docs/images/web-rhythmverse.png" alt="The web page's RhythmVerse tab: custom songs with their part difficulties and Download buttons" width="400">
 
 <img src="docs/images/karaoke.jpg" alt="The karaoke page during 20th Century Boy: the line being sung and the next, under the song's album art and the band's score, with each player's part along the bottom" width="640">
 
 **Graphics** ([details](docs/native-renderer.md))
-- Native renderer running the game's shaders directly with no GPU emulation: about twice as fast,
+- **Native renderer**: runs the game's shaders directly with no GPU emulation; about twice as fast,
   and checked pixel by pixel against the original 360 renderer
-- Renders at your window resolution (1080p, 4K, etc.) instead of the console's 720p
-- Fills ultrawide, 16:10, 4:3, and other aspect ratios with more of the venue while keeping the HUD
-  and highways at their normal size
-- Runs at your display's refresh rate (tested up to 240 fps), with a separate setting for the venue
-  refresh rate
+- **Resolution & aspect ratio**: renders at your window resolution (1080p, 4K, etc.) instead of
+  720p, and fills ultrawide, 16:10, 4:3, and other aspect ratios with more of the venue while
+  keeping the HUD and highways at normal size
+- **High refresh rate**: runs at your display's refresh rate (tested up to 240 fps), with a separate
+  setting for the venue refresh rate
+- **Optional visual upgrades**: supersampling, AMD FSR 1 upscaling, MSAA/FXAA, higher-resolution
+  soft shadows, per-pixel drum kit lighting, sharper crowd, and 16-bit/dithered gradients
 
 ![20th Century Boy in a 21:9 window: the crowd and the lit stage fill the sides, the highway and HUD at their usual size in the middle](docs/images/ultrawide.jpg)
 
-**Extra Content** ([details](docs/settings.md#content-import))
+**Extra Content & Characters** ([details](docs/settings.md#content-import))
 - **Content Import** (Settings, in both the launcher and in-game): convert your own Xbox 360 copies
   locally, with nothing downloaded or shared:
   - Rock Band 1 and 2: disc songs, venues (including theaters), 99 classic characters, 241 classic
@@ -120,18 +140,21 @@ see [Building](docs/building.md).
   - Guitar Hero II, III, Aerosmith, World Tour, Metallica, Van Halen, 5, Warriors of Rock, and Band
     Hero: their characters (19, 23, 6, 28, 16, 8, 15, 22, and 17) as selectable band members, with
     their own proportions, lighting, hair and cloth physics, and portraits
-- Character list grouped into sections, with Recent and Favorites at the top and an option to hide
-  any character
-- Change a character's face and body later with **Face and Body** in Customize Character
-- Drop-in custom characters (more games coming)
-- Auto-install option for Beatles and Green Day Rock Band venue background videos per song
+- **Character customization & list**: grouped character list with Recent, Favorites, and hide
+  options, **Face and Body** editing for existing characters, and drop-in custom characters (more
+  games coming)
 
-**Settings** ([details](docs/settings.md))
-- Launcher styled like Rock Band 3's menus, with the same settings in-game from the pause menu
-  (Escape)
-- Steam Deck defaults, portable installs, and configurable save, cache, and song folders
-- One click to add it to your Steam library, with artwork
-- Optional auto-updates when new releases come out
+**Launcher, Saves & Quality of Life** ([details](docs/settings.md))
+- **Launcher & pause menu**: launcher styled like Rock Band 3's menus, with the same settings
+  in-game from the pause menu (Escape)
+- **Xbox 360 saves & automatic backups**: import your existing Xbox 360 Rock Band 3 save right from
+  Settings ([details](docs/settings.md#xbox-360-saves)), with automatic per-profile save backups on
+  startup and in-app restore ([details](docs/settings.md#save-backups))
+- **Portable & Steam-friendly**: Steam Deck defaults, portable installs, configurable save, cache,
+  and song folders, and one click to add band3 to your Steam library with artwork
+- **Updates & bug reports**: optional auto-updates for new releases, plus built-in **Report a Bug**
+  that gathers redacted logs and crash reports without needing a GitHub account
+  ([details](docs/settings.md#reporting-a-bug))
 
 **Experimental**
 - Real guitars with a hexaphonic MIDI pickup (Fishman TriplePlay, Roland GK) played as Pro Guitar
@@ -143,13 +166,14 @@ see [Building](docs/building.md).
 
 | Page | Covers |
 |---|---|
-| [Settings, folders and songs](docs/settings.md) | launcher and pause menu, folders, profiles, DLC and custom songs, Clone Hero and YARG songs, music videos, mods, Content Import, Steam Deck |
+| [Settings, folders and songs](docs/settings.md) | launcher and pause menu, calibration presets, Song mix, profiles and Xbox 360 saves, DLC and custom songs, Clone Hero and YARG songs, music videos, mods, Content Import, Steam Deck |
 | [Settings reference](docs/settings-reference.md) | every setting, its default, and what it does |
-| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums/keyboards/guitars, mics, controller lag, Head to Head |
+| [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums/keyboards/guitars, mics, controller lag, Head to Head, Blitz |
 | [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
 | [Integrations](docs/integrations.md) | Stage Kits, web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
 | [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |
+| [Android](docs/android.md) | experimental: building and installing the app, touch controls, what's missing |
 | [Building](docs/building.md) | building on Windows and Linux, tests, profiling |
 | [band3 and milo-native-engine](docs/milo-native-engine.md) | how band3 compares to the other native Rock Band 3 project |
 

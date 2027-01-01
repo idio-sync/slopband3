@@ -66,6 +66,8 @@ add_executable(band3_tests
     menu_shortcut_test.cpp
     mouse_cursor_test.cpp
     mouse_menus_test.cpp
+    touch_play_test.cpp
+    touch_pointer_test.cpp
     mouse_hover_test.cpp
     keyboard_search_test.cpp
     song_pause_test.cpp
@@ -144,8 +146,13 @@ add_executable(band3_tests
     content_import_test.cpp
     content_import_runtime_test.cpp
     content_import_rb3_test.cpp
+    autochart_test.cpp
     clonehero_songs_test.cpp
+    song_zip_test.cpp
+    song_unpack_test.cpp
+    drop_songs_test.cpp
     profiles_test.cpp
+    calibration_presets_test.cpp
     json_test.cpp
     score_history_test.cpp
     rhythmverse_test.cpp
@@ -158,6 +165,8 @@ add_executable(band3_tests
     modifiers_test.cpp
     casual_timing_test.cpp
     open_tap_test.cpp
+    two_lane_test.cpp
+    blitz_test.cpp
     head_to_head_tug_test.cpp
     head_to_head_gauge_test.cpp
     head_to_head_gauge_look_test.cpp
@@ -183,6 +192,8 @@ add_executable(band3_tests
     party_api_test.cpp
     party_relay_test.cpp
     band_picks_test.cpp
+    av_settings_menu_test.cpp
+    speaker_output_test.cpp
     pc_text_test.cpp
     online_test.cpp
     discord_test.cpp
@@ -319,13 +330,18 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Content/content_import.cpp
     ${BAND3_ROOT}/src/Content/content_import_runtime.cpp
     ${BAND3_ROOT}/src/Content/content_import_rb3.cpp
+    ${BAND3_ROOT}/src/Content/autochart.cpp
     ${BAND3_ROOT}/src/Content/clonehero_songs.cpp
+    ${BAND3_ROOT}/src/Content/song_zip.cpp
+    ${BAND3_ROOT}/src/Content/drop_songs.cpp
+    ${BAND3_ROOT}/src/Content/drop_messages.cpp
     ${BAND3_ROOT}/src/Content/profiles.cpp
     ${BAND3_ROOT}/src/Content/game_song_list.cpp
     ${BAND3_ROOT}/src/Content/character_list.cpp
     ${BAND3_ROOT}/src/Content/character_sections.cpp
     ${BAND3_ROOT}/src/Content/song_dta.cpp
     ${BAND3_ROOT}/src/Content/song_inventory.cpp
+    ${BAND3_ROOT}/src/Game/calibration_presets.cpp
     ${BAND3_ROOT}/src/Game/deluxe_own_player.cpp
     ${BAND3_ROOT}/src/Game/deluxe_settings.cpp
     ${BAND3_ROOT}/src/Game/heap_report.cpp
@@ -364,6 +380,8 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Input/mouse_cursor.cpp
     ${BAND3_ROOT}/src/Input/mouse_hover.cpp
     ${BAND3_ROOT}/src/Input/mouse_menus.cpp
+    ${BAND3_ROOT}/src/Input/touch_play.cpp
+    ${BAND3_ROOT}/src/Input/touch_pointer.cpp
     ${BAND3_ROOT}/src/Input/ps3_instruments.cpp
     ${BAND3_ROOT}/src/Input/ps4_instruments.cpp
     ${BAND3_ROOT}/src/Input/song_pause.cpp
@@ -451,6 +469,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/History/score_history.cpp
     ${BAND3_ROOT}/src/Net/milo.cpp
     ${BAND3_ROOT}/src/Net/song_pick_qr_model.cpp
+    ${BAND3_ROOT}/src/Hooks/blitz_model.cpp
     ${BAND3_ROOT}/src/Hooks/head_to_head_gauge.cpp
     ${BAND3_ROOT}/src/Hooks/head_to_head_gauge_look.cpp
     ${BAND3_ROOT}/src/ThirdParty/qrcodegen/qrcodegen.cpp
@@ -469,6 +488,7 @@ add_executable(band3_tests
     ${BAND3_ROOT}/src/Net/update_install.cpp
     ${BAND3_ROOT}/src/Net/sha256.cpp
     ${BAND3_ROOT}/src/Net/zip_reader.cpp
+    ${BAND3_ROOT}/src/Net/song_unpack.cpp
     ${BAND3_ROOT}/src/Net/inflate.cpp
     ${BAND3_ROOT}/src/Net/update_apply.cpp
     ${BAND3_ROOT}/src/Net/update_notice.cpp

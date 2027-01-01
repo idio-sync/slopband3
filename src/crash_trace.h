@@ -26,6 +26,13 @@ void WatchD3D12Device(void* device, void* direct_queue);
 void SetIndexedDrawNamer(std::string (*namer)(uint32_t before, uint32_t total));
 #endif
 
+#ifdef __ANDROID__
+// Where this run's crash report goes, once the app's folder (app_folder.h) can
+// be told: it can't while Android loads band3's library, when the crash trace
+// starts. A crash before this is only in Android's own log.
+void UseAppFolder();
+#endif
+
 // Logs, for a guest access violation the SDK can't handle, the guest
 // functions it happened in (each frame's guest address, from the recompiled
 // function it's in), innermost first.
@@ -50,7 +57,7 @@ std::string ShowLastCrashNotice();
 // kRunLine), so the two can be matched.
 std::string RunId();
 
-// band3's logs folder, beside its executable.
+// band3's logs folder, beside its executable (in the app's folder on Android).
 std::filesystem::path LogsFolder();
 
 // The adapter band3's Direct3D 12 device was made on, as the crash report
