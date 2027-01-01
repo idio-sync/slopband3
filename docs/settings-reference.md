@@ -60,10 +60,10 @@ Every setting the launcher and the in-game settings (Escape > Settings) show, ca
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party's songs from phones: the web server's page becomes one where guests ask for songs and sign up for instruments, taking turns, and /host is the host's, with the queue, the game and a switch that keeps the instruments out of the menus. Needs http_enabled |
-| `party_host_pin`<br>Host PIN | *(empty)* | text | The PIN the party queue's host page asks for. Empty, band3 makes one the first time party_queue is on. Changing it signs every host out |
-| `party_online`<br>Let guests join over the internet | `false` | `true`, `false` | Have the party queue's guest page on band3's server too (party_online_server), so guests can open it from anywhere, without the Wi-Fi's password. Their names, their requests and the song list pass through the server while the party runs. The host's page stays on the PC's own network |
-| `party_online_token`<br>Online access key | *(empty)* | text | The access key for party_online, for a server that isn't open to everyone. band3 never writes it to its log |
+| `party_queue`<br>Party queue | `false` | `true`, `false` | Run a party queue from phones: the web server becomes a guest page for requesting songs and signing up for instruments in fair turns, and /host gives the host queue controls, remote navigation, and menu locking. Requires http_enabled |
+| `party_host_pin`<br>Host PIN | *(empty)* | text | PIN required to sign in to the party queue host page (/host). When empty, band3 generates one automatically when party_queue is first enabled. Changing it signs out all active hosts |
+| `party_online`<br>Let guests join over the internet | `false` | `true`, `false` | Serve the party queue guest page through band3's relay server (party_online_server) so guests can join from anywhere without your Wi-Fi password. Guest names, requests, and your song list pass through the server while the party runs. /host stays on your local network |
+| `party_online_token`<br>Online access key | *(empty)* | text | Access key for party_online when the relay server requires one. Never written to band3's log |
 | `party_mode`<br>Party mode | `false` | `true`, `false` | For a party or an event, where guests play with instruments and the host has the keyboard: hides the menu items party_hidden_items lists (by default Career, Training, Play a Show, the Music Store, Options, Quit and PC Menu), and the controller chord to the pause menu while PC Menu is hidden. Escape still opens the pause menu. Main menu buttons change at once, the Start menu's entries the next time it opens. Off shows everything again, and keeps the list |
 | `party_hidden_items`<br>Party mode items | `career;training;play_a_show;music_store;options;quit;pc_menu` | text | The menu items party_mode hides, separated by ';': career, training, play_a_show, music_store, options, quit, head_to_head, pc_menu, power_off, quit_song, restart_song, deluxe_settings. The Party mode items screen in Settings &gt; Game sets it. An item the game doesn't have (Play a Show without Rock Band 3 Deluxe) does nothing |
 
@@ -732,7 +732,7 @@ Behind Advanced's **Developer settings** and its warning. Internal band3 setting
 
 | Setting | Default | Takes | What it does |
 |---|---|---|---|
-| `party_online_server` | `https://rockband.idiosynchronic.com/p` | text | The band3-party server that has the guests' page for party_online: its https address, to which band3 adds the party's code |
+| `party_online_server` | `https://rockband.idiosynchronic.com/p` | text | Base HTTPS URL of the band3-party relay server for party_online (band3 appends the party code) |
 
 ### Scrobbling
 

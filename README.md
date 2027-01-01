@@ -108,8 +108,9 @@ yourself, see [Building](docs/building.md).
 **Web, Lights & Integrations** ([details](docs/integrations.md))
 - **Companion web page**: browse the library from your phone, queue the next song, check score
   history, and download customs from [RhythmVerse](https://rhythmverse.co) without restarting
-- **[Party queue](docs/integrations.md#party-queue)**: guests scan a QR code to ask for songs and sign
-  up for instruments, on your Wi-Fi or over the internet, and you host from your phone
+- **[Party queue](docs/integrations.md#party-queue)**: guests scan a QR code to request songs and
+  sign up for instruments (on your Wi-Fi or over the internet) while you run the queue from your
+  phone
 - **Karaoke web page**: pull up synced lyrics on a second screen or tablet
 - **Stage Kit lights**: USB Stage Kits, or wireless Pico W kits on the game's built-in Wi-Fi hotspot
 - **Discord, scrobbling & smart home**: Discord Rich Presence, song requests from a Discord server,
@@ -170,7 +171,7 @@ yourself, see [Building](docs/building.md).
 | [Settings reference](docs/settings-reference.md) | every setting, its default, and what it does |
 | [Instruments and microphones](docs/instruments.md) | dongles, Xbox One, MIDI drums/keyboards/guitars, mics, controller lag, Head to Head, Blitz |
 | [Playing online](docs/online.md) | room codes, joining by address, LAN Play, port forwarding, Discord's Ask to Join, GoCentral |
-| [Integrations](docs/integrations.md) | Stage Kits, web page, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
+| [Integrations](docs/integrations.md) | Stage Kits, web page, party queue, Discord, scrobbling, Home Assistant, CRT TV, RB3Enhanced |
 | [Native renderer](docs/native-renderer.md) | renderer settings, filling the window, what still differs |
 | [VR](docs/vr.md) | experimental: setting up a headset, where you stand, the track and HUD, known issues |
 | [Android](docs/android.md) | experimental: building and installing the app, touch controls, what's missing |

@@ -1143,22 +1143,21 @@ REXCVAR_DEFINE_BOOL(http_qr_code, true, "Band3/Online",
 
 // The party queue (src/Party/party.h), served by the web server
 REXCVAR_DEFINE_BOOL(party_queue, false, "Band3/Online",
-    "Run a party's songs from phones: the web server's page becomes one where guests ask for "
-    "songs and sign up for instruments, taking turns, and /host is the host's, with the queue, "
-    "the game and a switch that keeps the instruments out of the menus. Needs http_enabled");
+    "Run a party queue from phones: the web server becomes a guest page for requesting songs "
+    "and signing up for instruments in fair turns, and /host gives the host queue controls, "
+    "remote navigation, and menu locking. Requires http_enabled");
 
 REXCVAR_DEFINE_STRING(party_host_pin, "", "Band3/Online",
-    "The PIN the party queue's host page asks for. Empty, band3 makes one the first time "
-    "party_queue is on. Changing it signs every host out");
+    "PIN required to sign in to the party queue host page (/host). When empty, band3 generates "
+    "one automatically when party_queue is first enabled. Changing it signs out all active hosts");
 
 REXCVAR_DEFINE_BOOL(party_online, false, "Band3/Online",
-    "Have the party queue's guest page on band3's server too (party_online_server), so guests can "
-    "open it from anywhere, without the Wi-Fi's password. Their names, their requests and the song "
-    "list pass through the server while the party runs. The host's page stays on the PC's own network");
+    "Serve the party queue guest page through band3's relay server (party_online_server) so "
+    "guests can join from anywhere without your Wi-Fi password. Guest names, requests, and your "
+    "song list pass through the server while the party runs. /host stays on your local network");
 
 REXCVAR_DEFINE_STRING(party_online_token, "", "Band3/Online",
-    "The access key for party_online, for a server that isn't open to everyone. band3 never writes "
-    "it to its log");
+    "Access key for party_online when the relay server requires one. Never written to band3's log");
 
 // Home Assistant (src/Net/home_assistant.h): a host or a webhook URL turns it on
 REXCVAR_DEFINE_STRING(ha_mqtt_host, "", "Band3/Online",
@@ -1287,8 +1286,7 @@ REXCVAR_DEFINE_STRING(report_url, "https://rockband.idiosynchronic.com/api/repor
 
 REXCVAR_DEFINE_STRING(party_online_server, "https://rockband.idiosynchronic.com/p",
     "Band3/Advanced/Party",
-    "The band3-party server that has the guests' page for party_online: its https address, to "
-    "which band3 adds the party's code");
+    "Base HTTPS URL of the band3-party relay server for party_online (band3 appends the party code)");
 
 // Band3/Advanced/Scrobbling: where scrobbles go, for a test server
 

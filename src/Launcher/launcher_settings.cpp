@@ -475,20 +475,21 @@ constexpr Setting kSettings[] = {
      .about = "Video played before the end credits. Rock Band 1 and 2 require imported movies "
               "(Content Import)."},
     {.cvar = "party_queue", .category = kGame, .section = "Party", .label = "Party queue",
-     .widget = kCheckbox, .note = "Needs Web song browser (Other Apps) on",
-     .about = "Guests scan a QR code to ask for songs and sign up for instruments. You run the "
-              "party from the host page: open the web page's address with /host after it."},
+     .widget = kCheckbox, .note = "Requires Web song browser (Other Apps)",
+     .about = "Guests scan a QR code to request songs and sign up for instruments. Manage the "
+              "queue from your phone by opening the web page URL with /host at the end."},
     {.cvar = "party_host_pin", .category = kGame, .section = "Party", .label = "Host PIN",
      .widget = kText, .shown_when = kWithPartyQueue,
-     .about = "The host page asks for this. band3 makes one when it's empty. Changing it signs "
-              "every host out."},
+     .about = "PIN required to sign in to /host. Leave empty to generate one automatically. "
+              "Changing it signs out all active hosts."},
     {.cvar = "party_online", .category = kGame, .section = "Party",
      .label = "Let guests join over the internet", .widget = kCheckbox, .shown_when = kWithPartyQueue,
-     .about = "Guests can open the page from anywhere, without your Wi-Fi password. Their names, "
-              "their requests and your song list pass through band3's server while the party runs."},
+     .about = "Serves the guest page through band3's relay so guests can join without your Wi-Fi "
+              "password. Guest names, requests, and your song list pass through the server while "
+              "the party runs."},
     {.cvar = "party_online_token", .category = kGame, .section = "Party", .label = "Online access key",
      .widget = kText, .shown_when = kWithPartyOnline,
-     .about = "band3's server only takes parties from people with a key for now."},
+     .about = "Access key required for band3's online party server."},
     {.cvar = "party_mode", .category = kGame, .section = "Party", .label = "Party mode",
      .widget = kCheckbox,
      .about = "Hides selected menu items (like Career, Options, Quit, and PC Menu) for parties "

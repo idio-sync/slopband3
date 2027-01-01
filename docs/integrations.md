@@ -301,139 +301,129 @@ served from elsewhere. Every endpoint: [internals](dev/integrations-internals.md
 
 ### Party queue
 
-For a party: guests scan a QR code, ask for songs and sign up for instruments, and you run the
-night from your own phone.
+Run a Rock Band party from phones: guests scan a QR code to request songs and sign up for
+instruments, and you manage the night from your phone.
 
-1. Turn on **Party queue** (`party_queue`, Settings > Game > Party) and the **Web song browser**
-   (`http_enabled`, Settings > Other Apps), and restart if the browser was off.
+1. Turn on **Party queue** (`party_queue`, Settings > Game > Party) and **Web song browser**
+   (`http_enabled`, Settings > Other Apps), then restart if the web server was off.
 2. Open `/host` on your phone and sign in with the **Host PIN** from Settings > Game > Party.
-3. The game's own screen shows guests how to join and who's next (below). For a second screen,
+3. The game window displays the QR code and upcoming lineup (see below). For a second display,
    open `/board` at the same address.
 
-Until someone signs in as the host, guests can ask for songs, but the game stays as it is: no queue
-screen, no locked menus, and no song starts by itself.
+Until a host signs in, guests can submit requests, but the game behaves normally -- no queue
+screen, no locked menus, and no automatic song starts.
 
-**Turns.** The next song is from whoever has gone longest without one, so five requests in a row
-spread out as others ask. A guest signed up for the same instrument on several songs can lose the
-later ones to someone with fewer. Their own requests, the next song and your choices are never
-taken. Each guest can have three songs waiting. All of it can be changed on the host page.
+#### How guests request songs
 
-**Finding a song.** Guests search by title or artist, and narrow the list by instrument, how hard its part is,
-genre and decade. **Surprise me** picks one at random from what's left, leaving out songs already
-queued or played while there are others.
+- **Fair turns:** The next song comes from whichever guest has waited longest, so back-to-back
+  requests from one person spread out as others join in. A guest signed up for the same instrument
+  across several songs can have later slots reassigned to someone with fewer turns (their own
+  requests, the next song up, and host picks are never reassigned). Guests can have up to 3 songs
+  in the queue by default; all limits are configurable on `/host`.
+- **Finding a song:** Guests search by title or artist and filter by instrument, difficulty, genre,
+  and decade. **Surprise me** picks a random match, skipping songs already queued or played while
+  other options remain.
+- **Difficulty:** Guests can pick their difficulty when signing up; band3 remembers it per
+  instrument and shows it next to their name.
+- **"You're up!" alerts:** As the previous song ends (or when the host starts the next one),
+  upcoming players see a full-screen "You're up!" prompt showing their instrument and bandmates
+  (the TV shows this too, in case a phone is locked). Tapping **Alert me when I'm up** chimes on
+  their turn and keeps the screen awake; if they lock the phone or switch apps, tap the page upon
+  returning to re-enable it.
+- **Switching phones:** Names are tied to the phone that joined. If a guest switches devices or
+  clears their browser, tap **Let them back in** next to their name on `/host` so they can reclaim
+  it. Guests added manually by the host can claim their name right away.
 
-**The host page** starts the next song (it leaves the results or the main menu, finds the song
-and picks it), opens the song list, pauses, sets the volume and venue, reorders and removes
-songs, puts anyone on any instrument, adds people without a phone and blocks guests. A blocked
-guest's phone can't join again under another name.
+#### Hosting & remote access
 
-**Over the internet.** Guests normally need to be on the same network as this PC. With **Let guests join over the
-internet** (`party_online`, in the same settings, or on the host page), the QR code opens the same page on band3's
-server, which works from anywhere, on phones without your Wi-Fi's password too.
+- **The host page (`/host`):** Start the next song (automatically exits results or the main menu
+  and selects it), open the song list, pause, adjust volume and venue, reorder or remove songs,
+  assign anyone to any instrument, add guests without phones, and block disruptive guests (blocked
+  phones can't rejoin under another name).
+- **Co-hosts:** Anyone with the Host PIN can sign in on up to 8 phones. **Sign out the others**
+  disconnects other hosts, as does **New party**; host sessions don't carry over to another night.
+- **Joining over the internet:** Normally guests need to be on your local network. With **Let
+  guests join over the internet** (`party_online`, in Settings > Game > Party or on `/host`), the
+  QR code opens the guest page through band3's relay server so phones can join without your Wi-Fi
+  password:
+  - Currently requires an access key (**Online access key**, `party_online_token`).
+  - Guest names, song requests, and your song list pass through the server in memory while the
+    party is active and are cleared when turned off (or 15 minutes after band3 closes). Album art
+    isn't uploaded.
+  - Anyone with the link can request songs. Enable **Ask me before someone new joins** on `/host`
+    to approve newcomers, or press **New code** to invalidate the old link and QR code for anyone
+    not already joined.
+  - `/host` stays local-only -- nobody can access host controls from the online guest page.
+  - If the server connection drops for 30 seconds, the QR code falls back to your local network
+    address, and guests on Wi-Fi get a link to continue under the same name.
+  - band3 opens an outbound connection, so no router port forwarding is needed. Traffic is light
+    (only diffs are sent -- roughly 4 MB across 60 phones in a stress test, mostly the cached page).
+  - To self-host, run `band3-party` from
+    [band3-rooms](https://github.com/idio-sync/band3-rooms) and set `party_online_server`.
 
-- For now the server only takes parties from people with an access key (**Online access key**, `party_online_token`).
-- Guests' names, what they ask for and your song list pass through the server. It holds them in memory while the
-  party is on, and drops them when you turn this off, or 15 minutes after band3 closes. Album covers aren't sent.
-- Anyone with the link can ask for songs. **Ask me before someone new joins** on the host page lets you decide
-  about each person first, and **New code** makes the old link and QR code stop working, for everyone who isn't in already.
-- The host page isn't online: `/host` only opens on your own network, and nobody can sign in as the host from the server's page.
-- If the connection is lost for 30 seconds, the QR code goes back to the page on your network. Guests who are on your
-  Wi-Fi get a link to it, and carry on under the same name.
-- band3 makes the connection itself, so there's no port to open. It sends only what changes: in a test, 60 phones for
-  under a minute came to 4 MB, 3 of them the page itself, which phones then keep.
+#### How songs play & flow
 
-To use a server of your own, run `band3-party` from [band3-rooms](https://github.com/idio-sync/band3-rooms) and set
-`party_online_server`.
+- **Auto-starting songs:** The next queued song starts automatically 20 seconds after the results
+  screen appears, or 20 seconds after a request arrives while on the song list. Requires a
+  connected instrument/controller, won't leave the main menu (open the song list first), and pauses
+  while the active player's overshell menu is open. Using the Remote or backing out of part select
+  pauses auto-start until you start a song. Toggle **Start the next song automatically** or adjust
+  the delay on `/host`.
+- **Automatic parts & names:** When a queued song starts, band3 assigns each player their signed-up
+  instrument and difficulty on a matching controller (anyone who didn't specify a difficulty picks
+  it; unassigned controllers pick both). Two guitar controllers stick to whoever used them last, or
+  default to guitar first and bass second. Vocals only assign to a mic controller; without one,
+  band3 adds a vocalist automatically (like **All Instruments Mode**) so instrument players aren't
+  forced onto vocals. Players can still back out and change their part while others are choosing.
+  Guest names replace player profile names once parts are chosen and during songs.
+- **Joining & dropping out:** With menus locked, pressing Start on an idle instrument joins the
+  band -- even mid-song, letting them choose part and difficulty while others keep playing. Hold
+  Start for 2 seconds to drop out (on the queue screen, Start opens the player menu with **Drop
+  Out** instead). The host page also lets you join or drop any of the four slots (useful if a
+  controller dies); the last player can't drop out. Host settings let you toggle mid-song join and
+  whether joining pauses the song.
+- **Idle players:** During part select, if a player does nothing for 30 seconds while someone else
+  is ready, band3 warns on screen and then drops them so the song isn't held up. Configurable or
+  disableable on `/host`.
+- **Skipped songs:** If a song can't be started (for example, hidden by a library filter), band3
+  retries once and then skips it. The TV notes the skip, and `/host` shows why with a **Put back**
+  button.
+- **No Fail:** Enabled automatically for queued songs unless turned off on `/host`. Like the game's
+  own No Fail modifier, those runs don't count as personal bests in Score history.
 
-**Names on another phone.** A name belongs to the phone that joined with it. Someone who comes back
-on another phone gets it once you press **Let them back in** beside their name. Someone you added
-yourself can join with that name straight away.
+#### On-screen queue & locked menus
 
-**Helpers.** Anyone with the Host PIN can sign in as a host, on up to 8 phones. **Sign out the others** leaves
-only yours, as does **New party**, and nobody stays signed in to another night.
+- **The queue screen:** Whenever songs are queued, the queue screen replaces the song list (waiting
+  until 3 seconds of no controller input so it doesn't interrupt browsing) and covers the results
+  screen 12 seconds after a song ends. It displays the countdown to the next song, upcoming songs
+  with estimated wait times, assigned and open instruments, and a large QR code. While over the
+  song list, the next song's preview plays softly in the background (low-passed, without vocals).
+  - Menus stay locked while the queue screen is visible (even if **Lock the menus** is off), though
+    the bottom player panels still respond to Start for joining or opening profile/character/options
+    menus.
+  - Use **Hide the queue screen** on `/host` to return to the unlocked song list and pause
+    auto-start, or **Show the queue screen** to display it even with an empty queue (either lasts
+    until the next song). Any Remote button press also hides it for 12 seconds.
+- **During a song:** A compact QR code and next-song ticker sit below the score; in the final
+  minute, it switches to the next lineup so players can get ready. Toggle either overlay, move it
+  to a corner, or resize it under the host page's Settings tab.
+- **Locked menus:** Signing in as host locks menu navigation while songs are queued (an empty queue
+  behaves normally). While locked, instruments and pads work during songs (except Start) and for
+  joining, picking part/difficulty, and dropping out, but can't wander off into menus. Use
+  **Remote** on `/host` to navigate menus as any connected player. The mouse still works everywhere
+  except on the queue screen. Uncheck **Lock the menus** on `/host` -- or turn off Party queue in
+  band3's settings (Escape) -- to unlock immediately.
 
-**Between songs** the next song starts by itself, 20 seconds after the results show. It also does
-from the song list, 20 seconds after someone asks for a song. It needs a controller or instrument
-connected, and doesn't leave the main menu: open the song list first. It waits while the player
-who'd start it has their own menu open.
-Pressing a button on the Remote, or backing out of choosing parts, calls it off until you start a
-song. **Start the next song automatically** on the host page turns it off, and the wait can be
-changed there.
+#### Before guests arrive
 
-**Skipped songs.** A song the game can't start, such as one a sort or filter hides, is tried twice and then
-passed over. The TV says so, and the host page shows why, with a **Put back** button.
+- Join at least one instrument to the band before signing in as host (the Remote needs an active
+  player to send button presses through).
+- Test joining and dropping out mid-song on each instrument you'll have out.
+- Start one song from `/host` and let it finish to confirm your setup works. If Remote presses don't
+  register, set **Press as** on the Remote to an active player.
 
-**Holding up a song.** While the band chooses parts, a player who presses nothing for 30 seconds
-while someone else is ready is taken out of the band, after a warning on the TV. The host page can
-change the time or turn it off.
-
-**Difficulty.** A guest can say what they'll play on when they sign up, and band3 remembers it for
-that instrument. It shows beside their name.
-
-**Parts.** When a queued song starts, the game gives each player the instrument and difficulty they
-signed up with, on a controller that plays it. Someone who gave no difficulty chooses just that, and
-a player nobody signed up for chooses both. Two guitar controllers go to whoever had them
-last, otherwise guitar to the first and bass to the second. Vocals only go to a player with a
-microphone's controller. Without one, the game adds a singer, as **All Instruments Mode** does, so
-nobody with an instrument is made to sing. A player can go back and change theirs while others are
-still choosing.
-
-**Names.** During a song, and once a player has picked their part, the game shows the name of the
-guest signed up for that instrument in place of the player's own.
-
-**You're up.** When someone's song is next and the last one is ending, or the host starts it, the
-page on their phone fills with "You're up!", their instrument and who's playing with them. It
-needs the page open: a locked phone shows nothing, so the game's screen says it too. **Alert me when
-I'm up**, on the page once someone has signed up, plays a chime when it's their turn and keeps
-their screen on until then. It stops if they lock the phone or open another app, and
-starts again when they come back to the page and tap it.
-
-**Joining and leaving.** With the menus locked, pressing Start on an instrument that isn't in the
-band joins it, even during a song: its player chooses a part and a difficulty while the others
-keep playing. Holding Start for two seconds drops out. On the queue screen (below), Start
-opens the player's own menu instead, which has **Drop Out**. The host page lists the four players, with
-a button to join or drop each, which also takes out one whose controller has died. The last player
-can't drop out. Settings has a switch for this, and one for the song pausing while someone joins.
-
-**No Fail** is on for songs from the queue, until you turn it off on the host page. As with the
-game's own, those runs don't count as bests in Score history.
-
-**Locked menus.** Signing in as the host locks the menus while songs are queued. With an empty queue
-they work as usual. Locked, instruments and pads work during a
-song, except Start, and for joining, choosing a part and difficulty and dropping out, but nowhere else. **Remote** on the
-host page presses the menus' buttons instead, as any connected player. The mouse still works, except on the queue screen.
-Untick **Lock the menus** to give them back; turning Party queue off in band3's settings (Escape)
-does too.
-
-**The queue screen.** While a song is queued, the queue screen replaces the song list. It waits
-until nobody has pressed anything for three seconds, so it doesn't come up over someone choosing a song. It shows how long until the next song starts, the songs after it with about how
-long each will be, who plays what, which instruments are free, and a large QR code for the guests'
-page. It also covers the results 12 seconds after a song.
-
-Over the song list, the next song's preview plays, muffled and without its vocals.
-
-The menus are locked while it's up, even with **Lock the menus** off. The players' panels at the bottom
-still work: press Start to join, or to open your own menu for your profile, character and options.
-
-**Hide the queue screen** on the host page brings the song list back and unlocks it, and no queued song starts
-by itself meanwhile. **Show the queue screen** puts it up again, also with nothing queued. Either lasts
-until the next song. It also steps aside for 12 seconds after a button on the Remote.
-
-**During a song** there's a small code and the next
-song's title under the score; for the last minute it lists the next players instead, so they
-can get ready. The host page's Settings tab turns each off, moves the small one to
-a corner and sets its size.
-
-Before guests arrive:
-
-- Join at least one instrument to the band before you sign in as the host: the Remote needs a
-  player in the band to press for.
-- Try joining and dropping out during a song with each instrument you'll use.
-- Start one song from the host page and let it end, so you know it works with your setup. If a
-  press doesn't take, set **Press as** on the Remote to a player who's in the band.
-
-While it's on, guests' phones can't use the song browser's Select, RhythmVerse downloads or
-scripts; this PC still can, at `/library`. The queue is kept if band3 restarts within 12 hours.
+While Party queue is active, guests' phones can't access library **Select**, RhythmVerse downloads,
+or scripts (this PC still can at `/library`). The queue survives restarts for up to 12 hours.
 
 ### Score history
 
