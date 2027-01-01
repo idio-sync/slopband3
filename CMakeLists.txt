@@ -108,6 +108,18 @@ if(UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
     endif()
 endif()
 
+# The game's functions call each other directly where no hook can replace them,
+# and the linker optimizes across files (docs/building.md, "Direct calls"). Not
+# in a build that records a profile, which is of each file on its own.
+include(cmake/direct_calls.cmake)
+if(BAND3_DIRECT_CALLS AND TARGET band3_recompiled AND NOT BAND3_PROFILE STREQUAL "record")
+    band3_direct_calls(band3 band3_recompiled ${CMAKE_CURRENT_SOURCE_DIR}/generated)
+    # code for plain x86-64 (above), which the linker would otherwise inline
+    # into code for the processors being checked for
+    set_property(SOURCE src/cpu_check.cpp src/cpu_check_startup.cpp
+        APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
+endif()
+
 target_link_libraries(band3 PRIVATE ${CMAKE_DL_LIBS})
 
 # SDL3, which the SDK ships as a shared library and no longer links through its

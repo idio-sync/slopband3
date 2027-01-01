@@ -249,6 +249,7 @@ For checks that run the game itself, see the [test harness](dev/test-harness.md)
   (`tools/band3ctl.py`, `tests/game/*.b3t`).
 - [Render checks](dev/render-checks.md) set the native renderer's picture against the game's.
 - [The profile](#the-profile) below is what the compiler optimizes for.
+- [Direct calls](#direct-calls) below is how hooks are found and linked.
 - [Profiling](#profiling) below uses Tracy.
 - [Native renderer internals](dev/native-renderer-internals.md) has how the renderer works.
 
@@ -288,6 +289,26 @@ configure as usual with `-B out/build/record -DBAND3_PROFILE=record`, build, the
 `python tools/record_profile.py out/build/record/band3.exe` (Windows, about 25 minutes, with
 nothing else running) and commit the new `profiles/band3.proftext`. Recorded with another LLVM,
 it needs `LLVM_VERSION` in `.github/workflows` to follow.
+
+## Direct calls
+
+The generated code calls every function of the game by a weak name, so that a hook in `src` can
+replace any of them, and the compiler can't inline a call to something that may be replaced.
+64-bit Windows release builds call the functions no hook replaces directly, and optimize at link
+time (ThinLTO), which inlines across files: 4 to 5% less work a frame on the game's thread in
+one song and 2 to 3% in another, on top of the profile's (2027-01-01). Neither does much without
+the other.
+The executable is about 5 MB larger, and a full build takes about a minute longer.
+
+Each build reads which functions are hooked from `src` (`cmake/direct_calls_lists.cmake`), and a
+new hook recompiles the generated files that call its function. A hook is found if its line
+starts with a macro in capitals that has the function first: `extern "C" REX_FUNC(Game__Poll)`,
+`REX_HOOK(Game__Poll, ...)` or a macro of band3's own. Calls would go past a hook that isn't
+found, so the build checks the link map (`cmake/direct_calls_check.cmake`) and stops, naming the
+function. It stops too if a library has a function of the same name as one of the game's.
+
+`-DBAND3_DIRECT_CALLS=OFF` builds without all this. Other systems don't have it yet. In a crash
+trace, an inlined function goes by the name of the one it was inlined into.
 
 ## Profiling
 
