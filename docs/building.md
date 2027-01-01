@@ -294,10 +294,10 @@ it needs `LLVM_VERSION` in `.github/workflows` to follow.
 
 The generated code calls every function of the game by a weak name, so that a hook in `src` can
 replace any of them, and the compiler can't inline a call to something that may be replaced.
-64-bit Windows release builds call the functions no hook replaces directly, and optimize at link
-time (ThinLTO), which inlines across files: 4 to 5% less work a frame on the game's thread in
-one song and 2 to 3% in another, on top of the profile's (2027-01-01). Neither does much without
-the other.
+x86-64 Windows and Linux release builds call the functions no hook replaces directly, and
+optimize at link time (ThinLTO), which inlines across files: on Windows 4 to 5% less work a frame
+on the game's thread in one song and 2 to 3% in another, on top of the profile's (2027-01-01);
+not measured on Linux yet. Neither does much without the other.
 The executable is about 5 MB larger, and a full build takes about a minute longer.
 
 Each build reads which functions are hooked from `src` (`cmake/direct_calls_lists.cmake`), and a
@@ -307,8 +307,10 @@ starts with a macro in capitals that has the function first: `extern "C" REX_FUN
 found, so the build checks the link map (`cmake/direct_calls_check.cmake`) and stops, naming the
 function. It stops too if a library has a function of the same name as one of the game's.
 
-`-DBAND3_DIRECT_CALLS=OFF` builds without all this. Other systems don't have it yet. In a crash
-trace, an inlined function goes by the name of the one it was inlined into.
+`-DBAND3_DIRECT_CALLS=OFF` builds without all this. On Linux it needs an lld that reads what
+clang writes, best of the same version; configure tries it, and warns and builds without if it
+doesn't. Other systems don't have it yet. In a crash trace, an inlined function goes by the name
+of the one it was inlined into.
 
 ## Profiling
 

@@ -11,19 +11,35 @@
 
 string(TOLOWER "${CMAKE_BUILD_TYPE}" band3_build_type)
 set(band3_direct_calls_default OFF)
-if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" AND band3_build_type STREQUAL "release"
-        AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+if(CMAKE_SYSTEM_NAME MATCHES "^(Windows|Linux)$" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"
+        AND band3_build_type STREQUAL "release" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     set(band3_direct_calls_default ON)
+    # the linker has to read what this clang writes, which an older lld can't
+    if(NOT WIN32)
+        include(CheckCXXSourceCompiles)
+        rexglue_link_flags(CMAKE_REQUIRED_LINK_OPTIONS)
+        set(CMAKE_REQUIRED_FLAGS "-flto=thin")
+        check_cxx_source_compiles("int main() { return 0; }" BAND3_LINKER_OPTIMIZES)
+        unset(CMAKE_REQUIRED_FLAGS)
+        unset(CMAKE_REQUIRED_LINK_OPTIONS)
+        if(NOT BAND3_LINKER_OPTIMIZES)
+            set(band3_direct_calls_default OFF)
+            message(WARNING "band3: compiled without link-time optimization, so a little slower: "
+                            "${REXGLUE_LLD} can't link what clang ${CMAKE_CXX_COMPILER_VERSION} "
+                            "makes for it (an lld of the same version can)")
+        endif()
+    endif()
 endif()
 option(BAND3_DIRECT_CALLS
-    "Call the game's unhooked functions directly and optimize at link time (Windows x86-64)"
+    "Call the game's unhooked functions directly and optimize at link time (x86-64 Windows and Linux)"
     ${band3_direct_calls_default})
 
 # band3_direct_calls(<target> <target of the generated code> <generated folder> <sources>...)
 # after rexglue_setup_target, which clears the generated sources' options
 function(band3_direct_calls target recompiled generated_dir)
-    if(NOT WIN32)
-        message(FATAL_ERROR "BAND3_DIRECT_CALLS: only Windows' link map can be checked for hooks")
+    if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Windows|Linux)$")
+        message(FATAL_ERROR "BAND3_DIRECT_CALLS: only Windows' and Linux's link maps can be "
+                            "checked for hooks")
     endif()
     set(dir "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
     set(out "${CMAKE_CURRENT_BINARY_DIR}/direct_calls")
@@ -56,11 +72,19 @@ function(band3_direct_calls target recompiled generated_dir)
     foreach(each IN ITEMS ${target} ${recompiled})
         target_compile_options(${each} PRIVATE "$<$<COMPILE_LANGUAGE:C,CXX>:-flto=thin>")
     endforeach()
-    target_link_options(${target} PRIVATE -flto=thin "LINKER:/opt:lldlto=3"
-        "LINKER:/lldltocache:${CMAKE_CURRENT_BINARY_DIR}/lto_cache")
+    set(cache "${CMAKE_CURRENT_BINARY_DIR}/lto_cache")
+    if(WIN32)
+        set(map "${CMAKE_BINARY_DIR}/${target}.map")
+        target_link_options(${target} PRIVATE -flto=thin "LINKER:/opt:lldlto=3"
+            "LINKER:/lldltocache:${cache}")
+    else()
+        set(map "${out}/${target}.map")
+        target_link_options(${target} PRIVATE -flto=thin "LINKER:--lto-O3"
+            "LINKER:--thinlto-cache-dir=${cache}" "LINKER:-Map=${map}")
+    endif()
 
     add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} "-DMAP=${CMAKE_BINARY_DIR}/${target}.map"
+        COMMAND ${CMAKE_COMMAND} "-DMAP=${map}"
                 "-DREGISTER=${generated_dir}/${target}_register.cpp"
                 "-DHOOKED=${out}/hooked.txt" "-DEXE=$<TARGET_FILE:${target}>"
                 -P "${dir}/direct_calls_check.cmake"

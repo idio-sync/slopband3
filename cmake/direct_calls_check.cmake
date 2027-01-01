@@ -15,9 +15,14 @@ list(REMOVE_ITEM functions ${hooked})
 # the SDK's, which are always called by their weak name
 list(FILTER functions EXCLUDE REGEX "^(__imp__|rexshim_)")
 
-# "name address" of the functions themselves, and of every symbol
+# "name address" of the functions themselves, and of every symbol: lld's map for
+# Windows has "section:offset name address", for Linux "address address size align name"
 file(STRINGS "${MAP}" symbols REGEX "^ [0-9a-f]+:[0-9a-f]+ +[A-Za-z_][A-Za-z0-9_]* +[0-9a-f]+ ")
 list(TRANSFORM symbols REPLACE "^ [0-9a-f]+:[0-9a-f]+ +([A-Za-z0-9_]+) +([0-9a-f]+) .*$" "\\1 \\2")
+if(NOT symbols)
+    file(STRINGS "${MAP}" symbols REGEX "^ *[0-9a-f]+ +[0-9a-f]+ +[0-9a-f]+ +[0-9]+ +[A-Za-z_][A-Za-z0-9_]*$")
+    list(TRANSFORM symbols REPLACE "^ *([0-9a-f]+) .* ([A-Za-z0-9_]+)$" "\\2 \\1")
+endif()
 set(selves ${symbols})
 list(FILTER selves INCLUDE REGEX "^__imp__")
 list(TRANSFORM selves REPLACE "^__imp__" "")
