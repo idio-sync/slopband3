@@ -329,7 +329,8 @@ screen, no locked menus, and no automatic song starts.
   upcoming players see a full-screen "You're up!" prompt showing their instrument and bandmates
   (the TV shows this too, in case a phone is locked). Tapping **Alert me when I'm up** chimes on
   their turn and keeps the screen awake; if they lock the phone or switch apps, tap the page upon
-  returning to re-enable it.
+  returning to re-enable it. Guests who joined [over the internet](#hosting--remote-access) get a
+  notification instead, even with the phone locked.
 - **Switching phones:** Names are tied to the phone that joined. If a guest switches devices or
   clears their browser, tap **Let them back in** next to their name on `/host` so they can reclaim
   it. Guests added manually by the host can claim their name right away.
@@ -353,6 +354,10 @@ screen, no locked menus, and no automatic song starts.
   - Anyone with the link can request songs. Enable **Ask me before someone new joins** on `/host`
     to approve newcomers, or press **New code** to invalidate the old link and QR code for anyone
     not already joined.
+  - **Alert me when I'm up** sends a notification when it's a guest's turn, on Android and on
+    computers. The phone gets a test one right away; until that has arrived, the page keeps to the
+    chime. iPhones only chime for now. Notifications go through the browser maker's service (Google,
+    Mozilla, Microsoft, or Apple), encrypted so that it can't read them.
   - `/host` stays local-only -- nobody can access host controls from the online guest page.
   - If the server connection drops for 30 seconds, the QR code falls back to your local network
     address, and guests on Wi-Fi get a link to continue under the same name.
