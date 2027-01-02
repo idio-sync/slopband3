@@ -36,6 +36,16 @@ std::atomic<bool> g_song_list{false};
 // each camera's shape as UpdateLocal last built it
 std::mutex g_built_mutex;
 std::unordered_map<uint32_t, uint64_t> g_built;
+// the last answers from g_built (0 for a camera it doesn't have), by the
+// camera's address: the game selects cameras all through a frame, and looking
+// each up in the map cost about 0.02 ms of it. Under g_built_mutex too.
+struct BuiltSlot {
+    uint32_t cam = 0;
+    uint64_t shape = 0;
+};
+BuiltSlot g_built_slots[256];
+
+BuiltSlot& SlotOf(uint32_t cam) { return g_built_slots[(cam >> 4 ^ cam >> 12) % 256]; }
 
 // RndCam (rb3-xenon rndobj/Cam.h, rnddx9/Cam.cpp): mYFov, the texture it
 // draws into (0 the back buffer) and the Rnd::Aspect it was built for
@@ -70,9 +80,13 @@ void BeforeSelect(uint8_t* base, uint32_t cam) {
     bool stale;
     {
         std::lock_guard<std::mutex> lock(g_built_mutex);
-        const auto it = g_built.find(cam);
-        // one UpdateLocal never built (a copy) is the game's 16:9
-        stale = it == g_built.end() ? shape != 0 : it->second != shape;
+        BuiltSlot& slot = SlotOf(cam);
+        if (slot.cam != cam) {
+            const auto it = g_built.find(cam);
+            // one UpdateLocal never built (a copy) is the game's 16:9
+            slot = {cam, it == g_built.end() ? 0 : it->second};
+        }
+        stale = slot.shape != shape;
     }
     // no Rnd::Aspect, so Select rebuilds it
     if (stale) REX_STORE_U32(cam + kCam_Aspect, 0xFFFFFFFFu);
@@ -116,6 +130,7 @@ extern "C" REX_FUNC(RndCam__UpdateLocal)
     {
         std::lock_guard<std::mutex> lock(g_built_mutex);
         g_built[cam] = shape;
+        SlotOf(cam) = {cam, shape};
     }
     static const float fov_scale = [base] {
         const float scale = FovScale(base);

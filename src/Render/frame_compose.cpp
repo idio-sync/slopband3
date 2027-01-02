@@ -35,9 +35,8 @@ void AppendRange(FrameCapture& to, const FrameCapture& from, uint32_t first, uin
         q.first_draw = uint32_t(to.draws.size());
         q.draw_count = clear_only ? 0 : b - a;
         for (uint32_t d = a; d < b; d++) {
-            DrawItem item = from.draws[d];
+            DrawItem& item = to.draws.emplace_back(from.draws[d]);
             if (item.shade >= 0) item.shade += shade_base;
-            to.draws.push_back(std::move(item));
         }
         to.passes.push_back(std::move(q));
     }

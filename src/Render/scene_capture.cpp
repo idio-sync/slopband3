@@ -327,9 +327,17 @@ constexpr uint32_t kMaxShadeReg = [] {
 }();
 
 // `n` big-endian words from a host block (Guest::Block) as U32 reads them,
-// a register's four at once rather than four volatile loads
+// four at once (a register) rather than four volatile loads
 inline void SwapWords(const uint8_t* from, uint32_t* to, int n) {
-    for (int i = 0; i < n; i++) {
+    typedef uint8_t Bytes __attribute__((vector_size(16)));
+    int i = 0;
+    for (; i + 4 <= n; i += 4) {
+        Bytes v;
+        std::memcpy(&v, from + i * 4, 16);
+        v = __builtin_shufflevector(v, v, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+        std::memcpy(to + i, &v, 16);
+    }
+    for (; i < n; i++) {
         uint32_t w;
         std::memcpy(&w, from + i * 4, 4);
         to[i] = __builtin_bswap32(w);
@@ -562,6 +570,8 @@ struct State {
     };
     std::vector<VelocityMesh> velocity_meshes;
     uint64_t velocity_meshes_frame = 0;
+    // CarryPasses' own, empty between frames
+    std::vector<DrawItem> carry_draws;
     // per-frame DiagLog counts
     uint32_t logged_no_mat = 0;
     uint32_t logged_elsewhere = 0;
@@ -745,6 +755,22 @@ uint64_t Key(std::initializer_list<uint32_t> parts) {
     uint64_t h = 1469598103934665603ull;
     for (uint32_t p : parts) h = (h ^ p) * 1099511628211ull;
     return h;
+}
+
+// Starts reading what CaptureGeometry hashes of `geom`'s buffers, which
+// otherwise isn't in the cache: called before the game's own draw, it's there
+// after it.
+void PrefetchGeometry(const Guest& g, uint32_t geom) {
+    const uint32_t vb = g.U32(geom + kDxMesh_VertexBuffer);
+    const uint32_t ib = g.U32(geom + kDxMesh_IndexBuffer);
+    if (!vb || !ib) return;
+    const uint32_t vb_phys = g.U32(vb + kD3DVertexBuffer_Fetch) & ~3u;
+    const uint32_t ib_addr = g.U32(ib + kD3DIndexBuffer_Address);
+    if (!vb_phys || !ib_addr) return;
+    if (const uint8_t* const verts = GpuHost(g, vb_phys))
+        for (int at : {0, 64, 128, 192, 255}) __builtin_prefetch(verts + at);
+    if (const uint8_t* const indices = GpuHost(g, ib_addr))
+        for (int at : {0, 63}) __builtin_prefetch(indices + at);
 }
 
 // `unwrap`: with UnwrapUV's positions
@@ -1304,15 +1330,20 @@ int32_t CaptureShade(const Guest& g, State& s, Sink& sink, uint32_t mat, bool bl
             for (int c = 0; c < 4; c++) out[c] = g.F32(dev + at + c * 4);
         }
     };
-    for (int r = 0; r < kNumShadeRegs; r++) {
-        if (r >= kFirstFurShadeReg) {
-            if (!fur) continue;
-        } else if (r >= kFirstSpotShadeReg && !spot && !(soft && kShadeRegs[r] == 89)) {
-            continue;
+    auto read_regs = [&](int from, int to) {
+        for (int r = from; r < to; r++) {
+            read_reg(kDev_VertexShaderF + kShadeRegs[r] * 16, in.vs[r]);
+            read_reg(kDev_PixelShaderF + kShadeRegs[r] * 16, in.ps[r]);
         }
-        read_reg(kDev_VertexShaderF + kShadeRegs[r] * 16, in.vs[r]);
-        read_reg(kDev_PixelShaderF + kShadeRegs[r] * 16, in.ps[r]);
-    }
+    };
+    constexpr int kSoftReg = ShadeRegIndex(89);
+    static_assert(kSoftReg >= kFirstSpotShadeReg && kSoftReg < kFirstFurShadeReg);
+    read_regs(0, kFirstSpotShadeReg);
+    if (spot)
+        read_regs(kFirstSpotShadeReg, kFirstFurShadeReg);
+    else if (soft)
+        read_regs(kSoftReg, kSoftReg + 1);
+    if (fur) read_regs(kFirstFurShadeReg, kNumShadeRegs);
     in.mat = default_mat ? kDefaultMaterial : mat;
     if (mat) {
         in.next_pass = g.U32(mat + kMat_NextPass);
@@ -1622,9 +1653,14 @@ void EmulateVelocityObjects(const Guest& g, State& s, FrameCapture& fc,
     const uint32_t idx = g.U32(vb + kVel_Index) & 1;
     const uint32_t caches[2] = {vb + kVel_XfmCaches + idx * kXfmCache_Size,
                                 vb + kVel_XfmCaches + (idx ^ 1) * kXfmCache_Size};
+    // the world's meshes, gathered once: there are hundreds of draws, far apart
+    std::vector<uint32_t> world;
+    world.reserve(fc.draws.size());
+    for (const DrawItem& d : fc.draws)
+        if (d.draw_mode == 0) world.push_back(d.mesh);
     for (const State::VelocityMesh& m : s.velocity_meshes) {
         bool drawn = false;
-        for (const DrawItem& d : fc.draws) drawn |= d.mesh == m.mesh && d.draw_mode == 0;
+        for (const uint32_t mesh : world) drawn |= mesh == m.mesh;
         if (!drawn) continue;
         uint32_t owner = g.U32(m.mesh + kMesh_GeomOwner);
         if (!owner) owner = m.mesh;
@@ -2162,9 +2198,8 @@ void AppendPassTo(FrameCapture& fc, ShadeIndex& shades, const PassRecord& rec) {
     p.first_draw = uint32_t(fc.draws.size());
     p.draw_count = uint32_t(rec.content.draws.size());
     for (const DrawItem& d : rec.content.draws) {
-        DrawItem c = d;
+        DrawItem& c = fc.draws.emplace_back(d);
         if (c.shade >= 0) c.shade = remap[c.shade];
-        fc.draws.push_back(std::move(c));
     }
     fc.passes.push_back(std::move(p));
 }
@@ -2341,9 +2376,11 @@ void CarryPasses(State& s, FrameCapture& fc) {
     Lap(s, CaptureProfile::kStepCarry);
     if (carried.empty()) return;
 
-    std::vector<DrawItem> own_draws = std::move(fc.draws);
+    // the frame's draws out and back in through a vector kept for it, so that
+    // neither allocates a few hundred KB again each frame
+    std::vector<DrawItem>& own_draws = s.carry_draws;
+    own_draws.swap(fc.draws);
     std::vector<Pass> own_passes = std::move(fc.passes);
-    fc.draws.clear();
     fc.passes.clear();
     size_t draws = own_draws.size(), shades = fc.shades.size();
     for (const auto& rec : carried) {
@@ -2362,6 +2399,7 @@ void CarryPasses(State& s, FrameCapture& fc) {
         fc.passes.push_back(std::move(p));
     }
     for (DrawItem& d : own_draws) fc.draws.push_back(std::move(d));
+    own_draws.clear();
     if (fc.post_boundary != FrameCapture::kNoPost) fc.post_boundary += shift;
     Lap(s, CaptureProfile::kStepCarry);
 }
@@ -3175,6 +3213,7 @@ extern "C" REX_FUNC(DxMesh__DrawShowing) {
 // recorded (CaptureUnwrapped), others only counted (CountFacesElsewhere).
 extern "C" REX_FUNC(DxMesh__DrawFaces) {
     const uint32_t geom = ctx.r3.u32;
+    if (Recording()) PrefetchGeometry(Guest{base}, geom);
     __imp__DxMesh__DrawFaces(ctx, base);
     const uint32_t mesh = g_mesh_drawing.mesh;
     const uint32_t pass = mesh ? g_mesh_drawing.passes++ : 0;
